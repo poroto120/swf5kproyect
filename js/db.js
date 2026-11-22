@@ -1,7 +1,7 @@
 // Capa mínima sobre IndexedDB. Todo el historial vive en el dispositivo.
 
 const DB_NAME = 'project5k';
-const VERSION = 1;
+const VERSION = 2;
 
 export const STORES = {
   config:   { keyPath: 'key' },   // plan semanal, rutinas, hábitos, registro de cambios
@@ -13,6 +13,7 @@ export const STORES = {
   tasks:    { keyPath: 'id', idx: ['date'] },
   checkins: { keyPath: 'week' },  // control semanal + informe
   photos:   { keyPath: 'id' },    // fotos de comidas (Blob)
+  foodlog:  { keyPath: 'id', idx: ['date'] }, // v2: alimentos registrados (calorías y proteína)
 };
 export const STORE_NAMES = Object.keys(STORES);
 

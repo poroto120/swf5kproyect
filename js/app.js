@@ -1,9 +1,9 @@
 // PROJECT 5K — arranque, enrutador por hash, onboarding y service worker.
 import * as db from './db.js';
-import { settings, updateSettings, getConfig } from './store.js';
+import { settings, updateSettings, getConfig, setConfig } from './store.js';
 import { bus } from './bus.js';
 import { $, $$, today, esc, parseDec } from './util.js';
-import { toast, closeAllSheets, LOGO, icon, handleError } from './ui.js';
+import { toast, closeAllSheets, LOGO, icon, handleError, snapshot, enhance } from './ui.js';
 import { openQuickLog } from './quicklog.js';
 import { startInAppReminders } from './reminders.js';
 import { applyTheme } from './views/more.js';
@@ -25,6 +25,7 @@ const routes = {
   datos: { tab: 'mas', load: () => import('./views/more.js').then((m) => m.renderData) },
   ajustes: { tab: 'mas', load: () => import('./views/more.js').then((m) => m.renderSettings) },
   instalar: { tab: 'mas', load: () => import('./views/more.js').then((m) => m.renderInstall) },
+  novedades: { tab: 'hoy', load: () => import('./views/whatsnew.js').then((m) => m.render) },
 };
 
 const view = $('#view');
@@ -51,7 +52,9 @@ async function render({ animate = true } = {}) {
     page.className = 'page' + (animate ? ' enter' : '');
     const fn = await route.load();
     const result = await fn(page, params);
+    const prev = snapshot(view);
     view.replaceChildren(page);
+    enhance(page, prev, animate);
     cleanup = typeof result === 'function' ? result : null;
     $$('.nav-item').forEach((a) => a.classList.toggle('on', a.dataset.tab === route.tab));
     window.scrollTo(0, scroll);
@@ -102,6 +105,8 @@ function onboarding() {
     try {
       if (kg) await db.put('weights', { id: `w-${d}`, date: d, kg, note: 'Peso inicial', measures: {}, source: 'manual', at: Date.now() });
       await Promise.all(['plan', 'routines', 'habits'].map(getConfig));
+      await setConfig('meta', { planVersion: 2 });
+      updateSettings((x) => { x.seenV2 = true; });
       navigator.storage?.persist?.().catch(() => {});
     } catch (err) { handleError(err); }
     document.body.classList.remove('no-nav');
@@ -148,6 +153,8 @@ async function boot() {
   });
   registerSW();
   if (!settings().onboarded) { onboarding(); return; }
+  // v2: mostrar novedades y la rutina nueva una vez (se aplica solo si la aprobás)
+  try { if ((await getConfig('meta')).planVersion < 2 && !settings().seenV2) location.hash = '#/novedades'; } catch {}
   render();
   startInAppReminders();
 }

@@ -13,22 +13,69 @@ const done = (msg) => { toast(msg); bus.refresh(); };
 // ---------------------------------------------------------------------------
 export function openQuickLog() {
   const items = [
-    ['water', 'drop', 'Agua', '--c-personal'], ['meal', 'food', 'Comida', '--c-food'], ['sleep', 'moon', 'Sueño', '--c-personal'], ['weight', 'scale', 'Peso', '--c-free'],
-    ['run', 'run', 'Running', '--c-sport'], ['bjj', 'bjj', 'BJJ', '--c-sport'], ['wellness', 'bolt', 'Energía', '--c-venture'], ['task', 'task', 'Tarea', '--c-acad'],
+    ['food', 'food', 'Comida', '--c-food'], ['water', 'drop', 'Agua', '--c-personal'], ['sleep', 'moon', 'Sueño', '--c-personal'], ['wellness', 'bolt', 'Energía', '--c-venture'],
+    ['run', 'run', 'Running', '--c-sport'], ['bjj', 'bjj', 'BJJ', '--c-sport'], ['preseason', 'ball', 'Pretemp.', '--c-sport'], ['weight', 'scale', 'Peso', '--c-free'],
   ];
   sheet({
     title: 'Registrar',
-    body: `<div class="qgrid">${items.map(([k, ic, l, c]) => `<button class="qbtn" data-q="${k}" style="--cat:var(${c})"><span class="qi">${icon(ic)}</span>${l}</button>`).join('')}</div>
+    body: `<div class="qgrid stagger-in">${items.map(([k, ic, l, c], i) => `<button class="qbtn" data-q="${k}" style="--cat:var(${c});--i:${i}"><span class="qi">${icon(ic)}</span>${l}</button>`).join('')}</div>
       <div class="list" style="margin-top:14px">
+        <button class="li" data-q="express"><span class="ico">${icon('bolt')}</span><span class="grow title">Rutina Express</span><span class="sub">calistenia rápida</span>${icon('chev', 'chev')}</button>
+        <button class="li" data-q="task"><span class="ico">${icon('task')}</span><span class="grow title">Tarea</span>${icon('chev', 'chev')}</button>
         <button class="li" data-q="mobility"><span class="ico">${icon('habit')}</span><span class="grow title">Movilidad / estiramiento</span>${icon('chev', 'chev')}</button>
         <button class="li" data-q="note"><span class="ico">${icon('note')}</span><span class="grow title">Nota del día</span>${icon('chev', 'chev')}</button>
       </div>`,
     onMount: (b, close) => b.addEventListener('click', async (e) => {
       const q = e.target.closest('[data-q]')?.dataset.q; if (!q) return;
       if (q === 'water') { await addWater(1); close(); return; }
+      if (q === 'express') { close(); bus.go('#/play/X'); return; }
       close();
-      setTimeout(() => ({ meal: () => openMealForm(today()), sleep: () => openSleepForm(), weight: () => openWeightForm(), run: () => openRunForm(), bjj: () => openBjjForm(), wellness: () => openWellnessForm(), task: () => openTaskForm(), mobility: () => openMobilityForm(), note: () => openNoteForm() }[q])(), 260);
+      const food = () => (settings().nutrition.show ? import('./views/nutrition.js').then((m) => m.openFoodPicker(today())) : openMealForm(today()));
+      setTimeout(() => ({ food, sleep: () => openSleepForm(), weight: () => openWeightForm(), run: () => openRunForm(), bjj: () => openBjjForm(), preseason: () => openPreseasonForm(), wellness: () => openWellnessForm(), task: () => openTaskForm(), mobility: () => openMobilityForm(), note: () => openNoteForm() }[q])(), 260);
     }),
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Pretemporada de fútbol
+// ---------------------------------------------------------------------------
+export const PRESEASON_TYPES = ['Físico', 'Técnico-táctico', 'Partido', 'Gimnasio', 'Regenerativo'];
+export async function openPreseasonForm({ date = today(), existing = null } = {}) {
+  const w = existing || { attended: true, durationMin: 90, sessionType: 'Físico' };
+  sheet({
+    title: existing ? 'Editar pretemporada' : 'Sesión de pretemporada',
+    body: `<form>
+      <div class="seg" style="margin-bottom:14px"><button type="button" data-att="1" class="${w.attended !== false ? 'on' : ''}">Fui</button><button type="button" data-att="0" class="${w.attended === false ? 'on' : ''}">No fui</button></div>
+      <div class="chips" style="margin-bottom:14px">${PRESEASON_TYPES.map((t) => `<button type="button" class="chip ${w.sessionType === t ? 'on' : ''}" data-type="${t}">${t}</button>`).join('')}</div>
+      <div class="fields2">
+        <label class="field"><span>Duración (min)</span><input name="dur" inputmode="numeric" value="${w.durationMin ?? 90}"></label>
+        <label class="field"><span>Fecha</span><input name="date" type="date" value="${w.date || date}" max="${today()}"></label>
+      </div>
+      <div class="field"><span>Intensidad percibida</span>${scaleHTML('rpe', w.rpe, { max: 10, low: 'Muy suave', high: 'Máxima' })}</div>
+      <div class="field"><span>Fatiga al terminar</span>${scaleHTML('fatigue', w.fatigue, { low: 'Nada', high: 'Mucha' })}</div>
+      <label class="field"><span>Observaciones</span><textarea name="note" placeholder="Qué trabajaron, molestias, sensaciones…">${esc(w.note || '')}</textarea></label>
+      <button class="btn primary block lg">Guardar</button>
+      ${existing ? '<button type="button" class="btn danger block" data-del style="margin-top:10px">Eliminar registro</button>' : ''}
+    </form>`,
+    onMount: (b, close) => {
+      const read = bindScales(b);
+      const f = b.querySelector('form');
+      let att = w.attended !== false, type = w.sessionType || 'Físico';
+      b.querySelectorAll('[data-att]').forEach((x) => x.onclick = () => { att = x.dataset.att === '1'; b.querySelectorAll('[data-att]').forEach((y) => y.classList.toggle('on', y === x)); });
+      b.querySelectorAll('[data-type]').forEach((x) => x.onclick = () => { type = x.dataset.type; b.querySelectorAll('[data-type]').forEach((y) => y.classList.toggle('on', y === x)); });
+      f.onsubmit = async (e) => {
+        e.preventDefault();
+        const v = read(); const d = f.date.value || date;
+        try {
+          await db.put('workouts', { id: w.id || uid(), date: d, type: 'preseason', sessionType: type, attended: att, durationMin: parseInt(f.dur.value, 10) || null, rpe: v.rpe ?? null, fatigue: v.fatigue ?? null, note: f.note.value.trim(), source: 'manual', at: w.at || Date.now() });
+          if (att && !existing) await autoCompleteKind(d, 'preseason');
+          close(); done('Pretemporada guardada');
+        } catch (err) { handleError(err); }
+      };
+      b.querySelector('[data-del]')?.addEventListener('click', async () => {
+        if (await confirmDialog('Eliminar registro', '¿Eliminar esta sesión de pretemporada?', { ok: 'Eliminar', danger: true })) { await db.del('workouts', w.id); close(); done('Eliminado'); }
+      });
+    },
   });
 }
 
@@ -157,7 +204,8 @@ export async function openWellnessForm(date = today()) {
 // ---------------------------------------------------------------------------
 // Running / caminata
 // ---------------------------------------------------------------------------
-export async function openRunForm({ date = today(), timeSec = null, planSession = true, existing = null } = {}) {
+export async function openRunForm({ date = today(), timeSec = null, planSession = null, existing = null } = {}) {
+  if (planSession == null) planSession = [2, 4, 6].includes(new Date().getDay());
   const st = await runPlanStatus();
   const w = existing || {};
   const canPlan = !st.finished || existing?.planWeek;

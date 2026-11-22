@@ -1,5 +1,5 @@
 // PLAN SEMANAL — editable: bloques, horarios, categorías y qué cuenta para el progreso.
-import { getConfig, setConfig, resetConfig, logChange, settings } from '../store.js';
+import { getConfig, setConfig, resetConfig, logChange, settings, planVersion, restoreArchivedPlan } from '../store.js';
 import { buildPlan, classify, CATEGORIES, KINDS } from '../seed.js';
 import { esc, uid, DAYS, DAYS_L, WEEK_ORDER, today, weekday, fmtShort } from '../util.js';
 import { icon, bind, sheet, toast, topbarSm, confirmDialog } from '../ui.js';
@@ -10,6 +10,7 @@ let currentWd = null;
 export async function render(el) {
   if (currentWd == null) currentWd = weekday(today());
   const plan = await getConfig('plan');
+  const [pv, archive] = await Promise.all([planVersion(), getConfig('planArchive')]);
   const changes = (await getConfig('changes')).slice(0, 8);
   const day = plan[currentWd] || { theme: '', blocks: [] };
   const s = settings();
@@ -23,9 +24,9 @@ export async function render(el) {
     </button>
     <div class="blocks">
       ${day.blocks.map((b) => `<button class="block cat-${b.cat} ${b.track ? '' : 'passive'}" data-act="edit" data-id="${b.id}" style="width:100%;text-align:left">
-        <span class="time">${esc(b.start)}</span>
+        <span class="time">${b.tbd ? '—' : esc(b.start)}</span>
         <div class="body"><div class="t"><span class="dot"></span>${esc(b.title)}</div>
-          <div class="s">${b.end ? `${esc(b.start)}–${esc(b.end)} · ` : ''}${esc(KINDS[b.kind] || '')}${b.track ? (b.optional ? ' · opcional' : ' · cuenta') : ''}</div></div>
+          <div class="s">${b.tbd ? 'Hora a confirmar · ' : ''}${b.end ? `${esc(b.start)}–${esc(b.end)} · ` : ''}${esc(KINDS[b.kind] || '')}${b.track ? (b.optional ? ' · opcional' : ' · cuenta') : ''}</div></div>
         ${icon('chev', 'chev')}
       </button>`).join('') || '<div class="empty">Día vacío.</div>'}
     </div>
@@ -41,7 +42,9 @@ export async function render(el) {
     </section>
     ${changes.length ? `<section class="section"><div class="section-head"><h2 class="eyebrow">Cambios aprobados</h2></div>
       <div class="list">${changes.map((c) => `<div class="li"><div class="grow"><div class="title" style="font-size:14.5px">${esc(c.title)}</div><div class="sub">${esc(fmtShort(c.date))}${c.detail ? ' · ' + esc(c.detail) : ''}</div></div></div>`).join('')}</div></section>` : ''}
-    <button class="btn ghost block" data-act="reset" style="margin-top:20px">Restaurar planificación original</button>
+    ${pv < 2 ? `<a class="banner glow" href="#/novedades" style="margin-top:20px"><span class="bi">${icon('sparkle')}</span><div class="grow"><b>Rutina nueva v2</b><p>Trabajo, running diario, BJJ y calistenia. Revisala y aplicala.</p></div>${icon('chev', 'chev')}</a>` : ''}
+    ${pv >= 2 && archive?.plan ? `<button class="btn ghost block" data-act="restore" style="margin-top:20px">Volver a la rutina anterior (${esc(fmtShort(archive.date))})</button>` : ''}
+    <button class="btn ghost block" data-act="reset" style="margin-top:10px">Restaurar la rutina v2 original</button>
     <p class="xs faint" style="margin:12px 4px">Las actividades que “cuentan” suman al progreso del día. Las opcionales suman solo si las hacés: no restan.</p>`;
 
   bind(el, {
@@ -68,9 +71,13 @@ export async function render(el) {
         };
       },
     }),
+    restore: async () => {
+      if (!(await confirmDialog('Rutina anterior', 'Vuelve el plan que tenías antes de la v2. Tu historial no cambia.', { ok: 'Volver' }))) return;
+      await restoreArchivedPlan(); toast('Volviste a la rutina anterior'); bus.refresh();
+    },
     reset: async () => {
-      if (!(await confirmDialog('Restaurar plan', 'Vuelve a la planificación inicial en todos los días. Tu historial no se borra.', { ok: 'Restaurar', danger: true }))) return;
-      await resetConfig('plan'); await logChange('Plan restaurado a la versión original'); toast('Plan restaurado'); bus.refresh();
+      if (!(await confirmDialog('Restaurar plan', 'Vuelve a la rutina v2 original en todos los días (sin tus ediciones). Tu historial no se borra.', { ok: 'Restaurar', danger: true }))) return;
+      await resetConfig('plan'); await setConfig('meta', { ...(await getConfig('meta')), planVersion: 2 }); await logChange('Plan restaurado a la rutina v2 original'); toast('Plan restaurado'); bus.refresh();
     },
   });
 }

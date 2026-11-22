@@ -4,9 +4,9 @@ import { getConfig, settings, isDeload, autoCompleteKind, runPlanStatus } from '
 import { EXERCISES, runIntervals } from '../seed.js';
 import { figure } from '../figures.js';
 import { today, esc, fmtClock, uid } from '../util.js';
-import { icon, sheet, toast, ring, scaleHTML, bindScales, confirmDialog } from '../ui.js';
+import { icon, sheet, toast, ring, scaleHTML, bindScales, confirmDialog, celebrate, countNum, enhance } from '../ui.js';
 import { bus } from '../bus.js';
-import { repsText, calisHistory } from './train.js';
+import { repsText, calisHistory, exerciseStats, routineMinutes } from './train.js';
 import { openRunForm } from '../quicklog.js';
 
 // ---------- Audio, voz y pantalla encendida ----------
@@ -45,47 +45,58 @@ export async function renderCalis(el, params) {
   const r = routines[rid];
   if (!r) { el.innerHTML = '<div class="empty">Rutina no encontrada.</div>'; return; }
   const deload = isDeload();
-  const items = r.items.map((it) => ({ ...it, sets: deload ? Math.max(1, it.sets - 1) : it.sets, rest: it.rest ?? EXERCISES[it.ex].rest }));
+  const circuit = r.mode === 'circuit';
+  const items = r.items.filter((it) => EXERCISES[it.ex]).map((it) => ({ ...it, sets: deload && !circuit ? Math.max(1, it.sets - 1) : it.sets, rest: circuit ? (r.rest ?? 15) : (it.rest ?? EXERCISES[it.ex].rest) }));
+  const rounds = circuit ? Math.max(1, (r.rounds || 1) - (deload ? 1 : 0)) : 1;
+  // Secuencia de pasos: series por ejercicio, o vueltas de circuito
+  const steps = [];
+  if (circuit) { for (let k = 1; k <= rounds; k++) items.forEach((it, i) => steps.push({ i, set: k, round: k, endRound: i === items.length - 1 && k < rounds })); }
+  else items.forEach((it, i) => { for (let k = 1; k <= it.sets; k++) steps.push({ i, set: k }); });
   const hist = await calisHistory();
   const lastSets = (exId) => hist.find((w) => (w.sets || []).some((s) => s.ex === exId))?.sets.filter((s) => s.ex === exId) || [];
+  const best = (exId) => exerciseStats(hist, exId).pr;
 
   let st = null;
   try { st = JSON.parse(localStorage.getItem(AKEY) || 'null'); } catch {}
-  if (!st || st.routine !== rid) st = { routine: rid, startedAt: null, ex: 0, set: 0, phase: 'intro', log: [], side: 1, until: null, deload };
+  if (!st || st.routine !== rid || st.v !== 2 || st.n !== steps.length) st = { v: 2, n: steps.length, routine: rid, startedAt: null, k: 0, phase: 'intro', log: [], side: 1, until: null, deload, prs: [] };
 
   document.body.classList.add('no-nav');
   document.getElementById('view').classList.add('full');
   let tick = null;
 
-  const totalSets = items.reduce((a, it) => a + it.sets, 0);
-  const doneSets = () => st.log.length;
-  const cur = () => items[st.ex];
+  const step = () => steps[st.k];
+  const cur = () => items[step().i];
   const curEx = () => EXERCISES[cur().ex];
+  const setLabel = () => (circuit ? `Vuelta ${step().round} de ${rounds}` : `Serie ${step().set} de ${cur().sets}`);
 
   const defaultReps = () => {
     const it = cur();
     const prevThis = st.log.filter((l) => l.ex === it.ex).pop();
     if (prevThis?.reps) return prevThis.reps;
-    const last = lastSets(it.ex)[st.set];
-    if (last?.reps) return Math.min(last.reps, it.max + 3);
+    const last = lastSets(it.ex)[step().set - 1];
+    if (last?.reps) return Math.min(Math.max(last.reps, it.min), it.max + 3);
     return it.min === it.max ? it.max : Math.round((it.min + it.max) / 2);
   };
   let reps = null;
 
+  function phaseFor() { return curEx().type === 'time' || cur().secs ? 'ready' : 'work'; }
   function advance() {
-    const it = cur();
-    if (st.set + 1 < it.sets) { st.set++; }
-    else if (st.ex + 1 < items.length) { st.ex++; st.set = 0; }
-    else { st.phase = 'finish'; st.endedAt = Date.now(); saveState(st); draw(); return; }
-    st.phase = curEx().type === 'time' ? 'ready' : 'work';
-    st.side = 1; reps = null;
+    if (st.k + 1 >= steps.length) { st.phase = 'finish'; st.endedAt = Date.now(); saveState(st); draw(); return; }
+    st.k++; st.phase = phaseFor(); st.side = 1; reps = null;
     saveState(st); draw();
   }
   function logSet(entry) {
-    st.log.push({ ex: cur().ex, set: st.set + 1, ...entry });
-    const lastOfAll = st.ex === items.length - 1 && st.set === cur().sets - 1;
-    if (lastOfAll) { st.phase = 'finish'; st.endedAt = Date.now(); beep(3, 990); say('Rutina completa'); }
-    else { st.phase = 'rest'; st.until = Date.now() + cur().rest * 1000; st.restTotal = cur().rest; }
+    const it = cur();
+    const val = entry.reps || entry.secs || 0;
+    const pr = best(it.ex);
+    if (pr && val > pr && !st.prs.includes(it.ex)) { st.prs.push(it.ex); celebrate({ count: 90 }); toast(`¡Récord en ${EXERCISES[it.ex].name}: ${val}${entry.secs ? ' s' : ''}!`); say('Nuevo récord'); }
+    st.log.push({ ex: it.ex, set: step().set, ...entry });
+    if (st.k === steps.length - 1) { st.phase = 'finish'; st.endedAt = Date.now(); beep(3, 990); say('Rutina completa'); }
+    else {
+      const rest = step().endRound ? (r.roundRest ?? 60) : it.rest;
+      if (rest <= 0) { saveState(st); advance(); return; }
+      st.phase = 'rest'; st.until = Date.now() + rest * 1000; st.restTotal = rest;
+    }
     saveState(st); draw();
   }
 
@@ -93,55 +104,59 @@ export async function renderCalis(el, params) {
   function startTick(fn) { stopTick(); tick = setInterval(fn, 200); fn(); }
 
   function nextLabel() {
-    const it = cur();
-    if (st.set + 1 < it.sets) return `${curEx().name} · serie ${st.set + 2}`;
-    const n = items[st.ex + 1];
-    return n ? `${EXERCISES[n.ex].name} · ${n.sets} × ${repsText(n)}` : 'Fin';
+    const n = steps[st.k + 1];
+    if (!n) return 'Fin';
+    const it = items[n.i];
+    return `${EXERCISES[it.ex].name} · ${repsText(it)}${EXERCISES[it.ex].perSide ? ' por lado' : ''}`;
   }
 
   function draw() {
     stopTick();
     const it = cur(), ex = curEx();
-    const progress = (doneSets() / totalSets) * 100;
+    const progress = (st.log.length / steps.length) * 100;
     const top = `<div class="player-top">
       <button class="icon-btn" data-a="exit" aria-label="Salir">${icon('x')}</button>
       <div class="player-progress"><i style="width:${progress}%"></i></div>
-      <span class="small muted num">${doneSets()}/${totalSets}</span>
+      <span class="small muted num">${st.log.length}/${steps.length}</span>
     </div>`;
 
     if (st.phase === 'intro') {
       el.innerHTML = `<div class="player">${top}<div class="player-main">
-        <div class="eyebrow center">${esc(r.note)}${deload ? ' · semana liviana' : ''}</div>
+        <div class="eyebrow center">${esc(r.tag || r.note || '')}${deload ? ' · semana liviana' : ''}</div>
         <h2>${esc(r.name)}</h2>
-        <div class="list" style="--fig-bg:var(--surface-2)">${items.map((x) => `<div class="ex-row"><div class="ex-thumb">${figure(EXERCISES[x.ex].pose, { animate: false, thick: true })}</div><div class="grow"><div style="font-weight:600">${esc(EXERCISES[x.ex].name)}</div><div class="xs muted">${x.sets} × ${repsText(x)}${EXERCISES[x.ex].perSide ? ' por lado' : ''}</div></div></div>`).join('')}</div>
-        <p class="xs faint center">Entrá en calor 3–5 minutos (movilidad de hombros, cadera y tobillos). La app pasa sola al siguiente ejercicio.</p>
+        <div class="center"><span class="pill">${circuit ? `Circuito · ${rounds} ${rounds === 1 ? 'vuelta' : 'vueltas'}` : `${items.length} ejercicios`} · ~${routineMinutes(r)} min</span></div>
+        <div class="list stagger-in">${items.map((x, i) => `<div class="ex-row" style="--i:${i}"><div class="ex-thumb">${figure(EXERCISES[x.ex].pose, { animate: false, thick: true })}</div><div class="grow"><div style="font-weight:600">${esc(EXERCISES[x.ex].name)}</div><div class="xs muted">${circuit ? '' : `${x.sets} × `}${repsText(x)}${EXERCISES[x.ex].perSide ? ' por lado' : ''}</div></div></div>`).join('')}</div>
+        <p class="xs faint center">Entrá en calor 3–5 minutos. La app pasa sola al siguiente ejercicio y te avisa con sonido.</p>
       </div><div class="player-actions"><button class="btn primary lg block" data-a="start">${icon('play')} Empezar</button></div></div>`;
     } else if (st.phase === 'work') {
       if (reps == null) reps = defaultReps();
+      const pr = best(it.ex);
       el.innerHTML = `<div class="player">${top}<div class="player-main">
         <div class="fig-stage">${figure(ex.pose, { hl: ex.hl })}</div>
-        <div><h2>${esc(ex.name)}</h2><div class="setinfo">Serie ${st.set + 1} de ${it.sets} · objetivo ${repsText(it)}${ex.perSide ? ' por lado' : ''}</div></div>
+        <div><h2>${esc(ex.name)}</h2><div class="setinfo">${setLabel()} · objetivo ${repsText(it)}${ex.perSide ? ' por lado' : ''}</div>${pr ? `<div class="center xs faint" style="margin-top:3px">Récord: ${pr}</div>` : ''}</div>
         <div class="stepper"><button data-a="minus" aria-label="Menos">−</button><span class="val" data-reps>${reps}</span><button data-a="plus" aria-label="Más">+</button></div>
-        <div class="center xs faint">Repeticiones hechas</div>
       </div><div class="player-actions">
-        <button class="btn primary lg block" data-a="doneSet">${icon('check')} Serie completada</button>
-        <div class="row"><button class="btn" data-a="tech">Técnica</button><button class="btn" data-a="skip">Saltar ejercicio</button></div>
+        <button class="btn primary lg block" data-a="doneSet">${icon('check')} Listo · ${reps} reps</button>
+        <div class="row"><button class="btn" data-a="tech">Técnica</button><button class="btn" data-a="skip">Saltar</button></div>
       </div></div>`;
     } else if (st.phase === 'ready' || st.phase === 'timer' || st.phase === 'switch') {
       const target = it.secs;
       el.innerHTML = `<div class="player">${top}<div class="player-main">
         <div class="fig-stage">${figure(ex.pose, { hl: ex.hl })}</div>
-        <div><h2>${esc(ex.name)}</h2><div class="setinfo">Serie ${st.set + 1} de ${it.sets}${ex.perSide ? ` · lado ${st.side === 1 ? 'derecho' : 'izquierdo'}` : ''}</div></div>
-        <div class="phase ${st.phase === 'switch' ? 'walk' : ''}">${st.phase === 'switch' ? 'Cambiá de lado' : st.phase === 'timer' ? 'Mantené' : 'Listo'}</div>
-        <div class="big-timer" data-t>${fmtClock(st.phase === 'ready' ? target : 0)}</div>
+        <div><h2>${esc(ex.name)}</h2><div class="setinfo">${setLabel()}${ex.perSide ? ` · lado ${st.side === 1 ? 'derecho' : 'izquierdo'}` : ''}</div></div>
+        <div class="phase ${st.phase === 'switch' ? 'walk' : ''}">${st.phase === 'switch' ? 'Cambiá de lado' : st.phase === 'timer' ? 'Dale' : 'Listo'}</div>
+        <div class="timer-wrap">${ring(st.phase === 'ready' ? 100 : 0, { size: 190, stroke: 10, label: `<b class="num big-timer" data-t>${fmtClock(st.phase === 'ready' ? target : 0)}</b>`, color: st.phase === 'switch' ? 'var(--info)' : '' })}</div>
       </div><div class="player-actions">
-        ${st.phase === 'ready' ? `<button class="btn primary lg block" data-a="go">${icon('play')} Iniciar ${target} s</button><div class="row"><button class="btn" data-a="tech">Técnica</button><button class="btn" data-a="skip">Saltar ejercicio</button></div>`
-          : `<button class="btn lg block" data-a="stopEarly">Terminar serie ahora</button>`}
+        ${st.phase === 'ready' ? `<button class="btn primary lg block" data-a="go">${icon('play')} Iniciar ${target} s</button><div class="row"><button class="btn" data-a="tech">Técnica</button><button class="btn" data-a="skip">Saltar</button></div>`
+          : `<button class="btn lg block" data-a="stopEarly">Terminar ahora</button>`}
       </div></div>`;
       if (st.phase !== 'ready') {
+        const total = st.phase === 'switch' ? 5 : target;
         startTick(() => {
           const left = Math.max(0, (st.until - Date.now()) / 1000);
           const t = el.querySelector('[data-t]'); if (t) t.textContent = fmtClock(Math.ceil(left));
+          const prog = el.querySelector('.ring .prog');
+          if (prog) { const c = Number(prog.getAttribute('stroke-dasharray')); prog.style.strokeDashoffset = c * (left / total); }
           if (left <= 3.05 && left > 2.85 && st.phase === 'timer') beep(1, 660);
           if (left <= 0) {
             stopTick();
@@ -153,11 +168,11 @@ export async function renderCalis(el, params) {
         });
       }
     } else if (st.phase === 'rest') {
-      const total = it.rest;
+      const total = st.restTotal || it.rest;
       el.innerHTML = `<div class="player">${top}<div class="player-main">
-        <div class="phase walk">Descanso</div>
+        <div class="phase walk">${step().endRound ? `Fin de la vuelta ${step().round}` : 'Descanso'}</div>
         <div class="rest-ring" data-ring>${ring(100, { size: 220, stroke: 12, label: `<b class="num" style="font-size:56px" data-t>${fmtClock(total)}</b>`, color: 'var(--info)' })}</div>
-        <div class="card center"><div class="eyebrow">Siguiente</div><div style="font-weight:650;margin-top:4px">${esc(nextLabel())}</div></div>
+        <div class="next-card"><div class="ex-thumb">${figure(EXERCISES[items[steps[st.k + 1]?.i ?? step().i].ex].pose, { animate: false, thick: true })}</div><div class="grow"><div class="eyebrow">Siguiente</div><div style="font-weight:650;margin-top:2px">${esc(nextLabel())}</div></div></div>
       </div><div class="player-actions"><div class="row"><button class="btn" data-a="add15">+15 s</button><button class="btn primary" data-a="skipRest">${icon('skip')} Saltar</button></div></div></div>`;
       startTick(() => {
         const left = Math.max(0, (st.until - Date.now()) / 1000);
@@ -170,14 +185,18 @@ export async function renderCalis(el, params) {
     } else if (st.phase === 'finish') {
       const min = Math.max(1, Math.round(((st.endedAt || Date.now()) - st.startedAt) / 60000));
       const totalReps = st.log.reduce((a, l) => a + (l.reps || 0), 0);
-      el.innerHTML = `<div class="player">${top}<div class="player-main">
-        <div class="center">${ring(100, { size: 110, stroke: 10, label: icon('check').replace('<svg', '<svg style="width:44px;height:44px;color:var(--accent-text)"') })}</div>
-        <h2>Rutina completa</h2>
-        <div class="grid3"><div class="stat"><div class="label">Tiempo</div><div class="value">${min}<small>min</small></div></div><div class="stat"><div class="label">Series</div><div class="value">${st.log.length}</div></div><div class="stat"><div class="label">Reps</div><div class="value">${totalReps}</div></div></div>
+      const secs = st.log.reduce((a, l) => a + (l.secs || 0), 0);
+      el.innerHTML = `<div class="player finish">${top}<div class="player-main">
+        <div class="center trophy">${ring(100, { size: 120, stroke: 10, label: icon('star').replace('<svg', '<svg style="width:46px;height:46px;color:var(--accent-text)"') })}</div>
+        <h2>¡Rutina completa!</h2>
+        ${st.prs.length ? `<div class="center"><span class="pill ok">${icon('star')} ${st.prs.length} ${st.prs.length === 1 ? 'récord nuevo' : 'récords nuevos'}</span></div>` : ''}
+        <div class="grid3"><div class="stat"><div class="label">Tiempo</div><div class="value">${countNum(min, 'fmin')}<small>min</small></div></div><div class="stat"><div class="label">Reps</div><div class="value">${countNum(totalReps, 'freps')}</div></div><div class="stat"><div class="label">${secs ? 'Seg. aguantados' : 'Series'}</div><div class="value">${countNum(secs || st.log.length, 'fsec')}</div></div></div>
         <div class="field"><span>Esfuerzo percibido</span>${scaleHTML('rpe', null, { max: 10, low: 'Muy fácil', high: 'Máximo' })}</div>
         <label class="field"><span>Notas</span><textarea name="note" placeholder="Cómo te sentiste, molestias, qué mejorar…"></textarea></label>
       </div><div class="player-actions"><button class="btn primary lg block" data-a="save">Guardar entrenamiento</button><button class="btn ghost block" data-a="discard">Descartar</button></div></div>`;
       readScales = bindScales(el);
+      enhance(el, {}, true);
+      if (!st.celebrated) { st.celebrated = true; saveState(st); setTimeout(() => celebrate({ count: 150 }), 150); }
     }
   }
   let readScales = () => ({});
@@ -197,9 +216,12 @@ export async function renderCalis(el, params) {
     const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return;
     unlockAudio();
     const it = cur();
-    if (a === 'start') { st.startedAt = Date.now(); st.phase = curEx().type === 'time' ? 'ready' : 'work'; keepAwake(); say(`Empezamos con ${curEx().name}`); saveState(st); draw(); }
-    if (a === 'minus') { reps = Math.max(0, reps - 1); el.querySelector('[data-reps]').textContent = reps; }
-    if (a === 'plus') { reps = Math.min(200, reps + 1); el.querySelector('[data-reps]').textContent = reps; }
+    if (a === 'start') { st.startedAt = Date.now(); st.phase = phaseFor(); keepAwake(); say(`Empezamos con ${curEx().name}`); saveState(st); draw(); }
+    if (a === 'minus' || a === 'plus') {
+      reps = a === 'minus' ? Math.max(0, reps - 1) : Math.min(200, reps + 1);
+      el.querySelector('[data-reps]').textContent = reps;
+      el.querySelector('[data-a=doneSet]').innerHTML = `${icon('check')} Listo · ${reps} reps`;
+    }
     if (a === 'doneSet') logSet({ reps });
     if (a === 'go') { st.phase = 'timer'; st.until = Date.now() + it.secs * 1000; beep(1); saveState(st); draw(); }
     if (a === 'stopEarly') {
@@ -210,7 +232,11 @@ export async function renderCalis(el, params) {
     }
     if (a === 'add15') { st.until += 15000; st.restTotal = (st.restTotal || it.rest) + 15; saveState(st); }
     if (a === 'skipRest') { stopTick(); advance(); }
-    if (a === 'skip') { st.set = it.sets - 1; advance(); }
+    if (a === 'skip') {
+      if (circuit) { advance(); return; }
+      while (st.k + 1 < steps.length && steps[st.k + 1].i === step().i) st.k++;
+      advance();
+    }
     if (a === 'tech') {
       const ex = curEx();
       sheet({ title: ex.name, body: `<div class="fig-stage">${figure(ex.pose, { hl: ex.hl })}</div><ol class="tech" style="margin-top:12px">${ex.tech.map((t) => `<li>${esc(t)}</li>`).join('')}</ol><div class="banner info" style="margin-top:12px"><span class="bi">${icon('info')}</span><div class="grow"><b>Más fácil</b><p>${esc(ex.easier)}</p></div></div>` });
@@ -222,7 +248,7 @@ export async function renderCalis(el, params) {
       if (st.phase === 'finish') { bus.go('#/entrenar'); return; }
       sheet({
         title: 'Salir del entrenamiento',
-        body: `<p class="muted" style="margin-bottom:14px">Llevás ${st.log.length} de ${totalSets} series.</p>
+        body: `<p class="muted" style="margin-bottom:14px">Llevás ${st.log.length} de ${steps.length} series.</p>
           <div class="stack"><button class="btn primary block" data-x="save">Guardar lo hecho y salir</button><button class="btn block" data-x="later">Pausar (seguir después)</button><button class="btn danger block" data-x="discard">Descartar</button></div>`,
         onMount: (b, close) => b.addEventListener('click', async (ev) => {
           const x = ev.target.closest('[data-x]')?.dataset.x; if (!x) return;
@@ -303,7 +329,7 @@ export async function renderRun(el) {
       q('[data-label]').textContent = iv.label;
       q('[data-next]').textContent = intervals[loc.i + 1] ? `${intervals[loc.i + 1].t === 'run' ? 'Trote' : 'Caminata'} · ${fmtClock(intervals[loc.i + 1].s)}` : 'Fin de la sesión';
       q('[data-ivs]').querySelectorAll('i').forEach((x, k) => { x.classList.toggle('cur', k === loc.i); x.classList.toggle('past', k < loc.i); });
-      if (st.startedAt && t >= total) { st.done = true; st.endedAt = Date.now(); save(); beep(3, 990); say('Sesión completa. Muy bien.'); releaseAwake(); draw(); }
+      if (st.startedAt && t >= total) { st.done = true; st.endedAt = Date.now(); save(); beep(3, 990); say('Sesión completa. Muy bien.'); releaseAwake(); draw(); celebrate({ count: 150 }); }
     };
     upd();
     if (running) tick = setInterval(upd, 250);

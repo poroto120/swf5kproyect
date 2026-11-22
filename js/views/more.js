@@ -9,7 +9,7 @@ import { today, esc, fmtShort, fmtLong, isStandalone, isIOS, WEEK_ORDER, DAYS_S,
 import { icon, bind, sheet, toast, topbarSm, confirmDialog, LOGO } from '../ui.js';
 import { bus } from '../bus.js';
 
-export const VERSION = '1.0.0';
+export const VERSION = '2.0.0';
 
 // ---------------------------------------------------------------------------
 export async function renderMenu(el) {
@@ -17,9 +17,11 @@ export async function renderMenu(el) {
   const item = (href, ic, title, sub = '') => `<a class="li" href="${href}"><span class="ico">${icon(ic)}</span><div class="grow"><div class="title">${title}</div>${sub ? `<div class="sub">${sub}</div>` : ''}</div>${icon('chev', 'chev')}</a>`;
   el.innerHTML = `<header class="topbar"><div><div class="eyebrow">PROJECT 5K</div><h1>Más</h1></div></header>
     <div class="list">
-      ${item('#/comida', 'food', 'Alimentación', 'Comidas, fotos e hidratación')}
+      ${item('#/comida', 'food', 'Alimentación', 'Calorías, proteína, comidas e hidratación')}
       ${item('#/habitos', 'habit', 'Hábitos', 'Academia, deportes, emprendimiento y personal')}
       ${item('#/plan', 'cal', 'Plan semanal', 'Editá tus horarios y actividades')}
+      ${item('#/entrenar/pretemporada', 'ball', 'Pretemporada', 'Días y horario de fútbol')}
+      ${item('#/novedades', 'sparkle', 'Novedades y ajustes', 'Cambios propuestos según tu historial')}
     </div>
     <div class="list" style="margin-top:12px">
       ${item('#/recordatorios', 'bell', 'Recordatorios', 'Calendario de iOS y avisos en la app')}
@@ -292,6 +294,9 @@ export async function renderSettings(el) {
       </div>
     </section>
 
+    <section class="section"><div class="section-head"><h2 class="eyebrow">Calorías y proteína</h2></div>
+      <button class="list li" data-act="nutrition" style="width:100%"><span class="ico">${icon('food')}</span><div class="grow" style="text-align:left"><div class="title">${s.nutrition.show ? 'Activado' : 'Desactivado'} · ${({ low: 'Poco activo', active: 'Activo', very: 'Muy activo' })[s.nutrition.activity] || 'Activo'}</div><div class="sub">${s.nutrition.customKcal ? `Referencia propia: ${s.nutrition.customKcal} kcal` : 'Referencia calculada con tu edad, altura y peso'}</div></div>${icon('chev', 'chev')}</button>
+    </section>
     <section class="section"><div class="section-head"><h2 class="eyebrow">Apariencia y sonido</h2></div>
       <div class="card"><div class="seg">${[['auto', 'Automático'], ['dark', 'Oscuro'], ['light', 'Claro']].map(([k, l]) => `<button data-act="theme" data-t="${k}" class="${s.theme === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
       <div class="list" style="margin-top:10px">
@@ -325,6 +330,7 @@ export async function renderSettings(el) {
     examOff: () => { updateSettings((x) => { x.examUntil = null; }); bus.refresh(); },
     deloadOn: () => { updateSettings((x) => { x.deloadUntil = addDays(today(), 6); }); toast('Semana liviana activada'); bus.refresh(); },
     deloadOff: () => { updateSettings((x) => { x.deloadUntil = null; }); bus.refresh(); },
+    nutrition: () => import('./nutrition.js').then((m) => m.openNutritionSettings()),
     theme: (b) => { updateSettings((x) => { x.theme = b.dataset.t; }); applyTheme(); bus.refresh(); },
   });
 }

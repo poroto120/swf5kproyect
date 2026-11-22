@@ -8,6 +8,18 @@ Costo total: **$0**. Sin servidores, sin cuentas, sin suscripciones.
 
 ---
 
+## Novedades v2
+
+- **Rutina nueva**: trabajo L–V 8–16, running todos los días 06–07 (martes, jueves y sábado sesión del plan 5K; el resto trote suave), BJJ lunes, miércoles y viernes 17–18, calistenia martes (A), jueves (B) y sábado (C). Se aplica solo con aprobación desde la pantalla **Novedades**, y se puede volver a la anterior desde Plan semanal.
+- **Ajustes según tu historial** (`js/coach.js`): lee sueño, running y calistenia y propone cambios concretos (semana del plan 5K, progresiones y variantes) que se aprueban uno por uno.
+- **Calorías y proteína** (`js/foods.js`): base de alimentos aproximados por porción (tablas USDA; los marcados con * son estimaciones caseras), "Mis alimentos", recientes y búsqueda. Referencia de energía con la ecuación EER del Institute of Medicine para adolescentes; proteína de referencia 1,3–1,8 g/kg. Sin déficits ni alertas por "pasarse": solo avisa si te quedás muy corto. Se puede apagar.
+- **Calistenia**: 31 ejercicios con figura animada, 7 rutinas (Fuerza A/B/C, Express en circuito, Prevención fútbol, Cardio HIIT, Movilidad), creador de rutinas y biblioteca. El reproductor soporta circuitos y celebra récords.
+- **Pretemporada de fútbol**: días y horario configurables (o "hora a confirmar"), registro de sesiones con tipo, duración e intensidad.
+- **Carga y readiness** (`js/load.js`): carga = minutos × esfuerzo percibido; relación aguda/crónica con zonas; readiness diario a partir de sueño, energía, fatiga, dolor y la carga de ayer.
+- **Más rápido y animado**: tarjeta "Ahora", deslizar para completar, números y anillos animados, confeti, gráficas que se dibujan.
+
+La base de datos pasa a la versión 2 (nuevo almacén `foodlog`). Las copias de la v1 se importan igual.
+
 ## 1. Arquitectura (y por qué)
 
 | Pieza | Elección | Motivo |

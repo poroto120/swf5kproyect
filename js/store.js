@@ -1,6 +1,7 @@
 // Lógica de dominio: configuración, plan del día, progreso, hábitos y recuperación.
 import * as db from './db.js';
-import { buildPlan, SEED_ROUTINES, SEED_HABITS, DEFAULT_REMINDERS, MEAL_SLOTS, RUN_PLAN, RUN_SESSIONS_PER_WEEK } from './seed.js';
+import { buildPlan, SEED_ROUTINES, SEED_HABITS, DEFAULT_REMINDERS, MEAL_SLOTS, RUN_PLAN, RUN_SESSIONS_PER_WEEK, PLAN_VERSION, habitsForV2 } from './seed.js';
+import { energyReference, proteinReference } from './foods.js';
 import { today, weekday, addDays, mondayOf, weekDates, uid, avg, dateRange } from './util.js';
 
 // ---------------------------------------------------------------------------
@@ -20,6 +21,9 @@ const DEFAULT_SETTINGS = {
   demo: false,
   voice: true,
   sound: true,
+  nutrition: { show: true, activity: 'active', customKcal: null },
+  preseason: { configured: false, days: [], start: '', end: '', tbd: true, place: '' },
+  seenV2: false,
 };
 
 const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
@@ -50,15 +54,30 @@ const CONFIG_DEFAULTS = {
   routines: () => structuredClone(SEED_ROUTINES),
   habits: () => structuredClone(SEED_HABITS),
   changes: () => [],
+  meta: () => ({ planVersion: 1 }),
+  myfoods: () => [],
+  planArchive: () => null,
 };
 const cache = {};
 export async function getConfig(key) {
   if (cache[key]) return cache[key];
   const rec = await db.get('config', key);
   let v = rec ? rec.value : CONFIG_DEFAULTS[key]();
-  if (!rec) await db.put('config', { key, value: v });
+  let dirty = !rec;
+  if (key === 'routines') dirty = mergeBuiltinRoutines(v) || dirty;
+  if (dirty) await db.put('config', { key, value: v });
   cache[key] = v;
   return v;
+}
+
+/** Suma las rutinas nuevas de la app sin tocar las que el usuario ya ajustó. */
+function mergeBuiltinRoutines(r) {
+  let changed = false;
+  for (const [id, seed] of Object.entries(SEED_ROUTINES)) {
+    if (!r[id]) { r[id] = structuredClone(seed); changed = true; continue; }
+    for (const k of ['tag', 'builtin', 'note']) if (r[id][k] == null && seed[k] != null) { r[id][k] = seed[k]; changed = true; }
+  }
+  return changed;
 }
 export async function setConfig(key, value) { cache[key] = value; await db.put('config', { key, value }); }
 export async function resetConfig(key) { const v = CONFIG_DEFAULTS[key](); await setConfig(key, v); return v; }
@@ -99,7 +118,7 @@ export async function dayBlocks(date) {
     }
     return x;
   }).filter((b) => !b.hiddenByMode);
-  blocks.sort((a, b) => a.start.localeCompare(b.start));
+  blocks.sort((a, b) => (a.start || '').localeCompare(b.start || ''));
   return { theme: day.theme, blocks };
 }
 
@@ -164,7 +183,7 @@ export async function habitContext(from, to) {
   }
   for (const r of recs) if (ctx[r.date]) ctx[r.date].sleepMin = r.sleepMin ?? null;
   for (const w of works) if (ctx[w.date]) {
-    const k = { calisthenics: 'calisthenics', run: 'run', bjj: 'bjj', walk: 'walk', mobility: 'mobility' }[w.type];
+    const k = { calisthenics: 'calisthenics', run: 'run', bjj: 'bjj', walk: 'walk', mobility: 'mobility', preseason: 'preseason' }[w.type];
     if (k && w.attended !== false) ctx[w.date].kinds.add(k);
   }
   return ctx;
@@ -308,3 +327,104 @@ export function weightReading(weeks) {
 }
 
 export const MEAL_SLOT_IDS = MEAL_SLOTS.map((m) => m.id);
+
+// ---------------------------------------------------------------------------
+// v2: rutina nueva (se aplica solo con aprobación)
+// ---------------------------------------------------------------------------
+export async function planVersion() { return (await getConfig('meta')).planVersion || 1; }
+
+export async function previewPlanV2() {
+  const habits = await getConfig('habits');
+  return { plan: buildPlan(), habitChanges: habitsForV2(habits).changes };
+}
+
+export async function applyPlanV2() {
+  const old = await getConfig('plan');
+  await setConfig('planArchive', { date: today(), plan: old });
+  const plan = buildPlan();
+  // Mantener la pretemporada si ya estaba configurada
+  const ps = settings().preseason;
+  if (ps.configured) addPreseasonBlocks(plan, ps);
+  await setConfig('plan', plan);
+  const { habits } = habitsForV2(await getConfig('habits'));
+  await setConfig('habits', habits);
+  updateSettings((s) => { s.reminders.groups.school.on = false; s.seenV2 = true; });
+  await setConfig('meta', { ...(await getConfig('meta')), planVersion: PLAN_VERSION, appliedAt: Date.now() });
+  await logChange('Nueva rutina v2 aplicada', 'Trabajo L–V 8–16, running diario 06–07, BJJ L-M-V 17–18, calistenia M-J-S');
+}
+
+export async function restoreArchivedPlan() {
+  const a = await getConfig('planArchive');
+  if (!a?.plan) return false;
+  await setConfig('plan', a.plan);
+  await setConfig('meta', { ...(await getConfig('meta')), planVersion: 1 });
+  await logChange('Volviste a la rutina anterior');
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// Pretemporada: días y horario configurables (o "hora a confirmar")
+// ---------------------------------------------------------------------------
+export function addPreseasonBlocks(plan, ps) {
+  for (const wd of Object.keys(plan)) plan[wd].blocks = plan[wd].blocks.filter((b) => b.kind !== 'preseason');
+  for (const wd of ps.days) {
+    const day = plan[wd] || (plan[wd] = { theme: '', blocks: [] });
+    day.blocks.push({ id: `pre-${wd}`, start: ps.tbd ? '' : ps.start, end: ps.tbd ? '' : ps.end, title: 'Pretemporada · fútbol', cat: 'deporte', kind: 'preseason', track: true, optional: false, tbd: !!ps.tbd });
+    day.blocks.sort((a, b) => (a.start || '').localeCompare(b.start || ''));
+  }
+  return plan;
+}
+
+export async function savePreseason(ps) {
+  updateSettings((s) => { s.preseason = { ...s.preseason, ...ps, configured: true }; });
+  const plan = await getConfig('plan');
+  addPreseasonBlocks(plan, settings().preseason);
+  await setConfig('plan', plan);
+  const habits = await getConfig('habits');
+  const h = habits.find((x) => x.link === 'preseason');
+  if (h) { h.active = ps.days.length > 0; h.freq = 'days'; h.days = [...ps.days]; }
+  await setConfig('habits', habits);
+}
+
+// ---------------------------------------------------------------------------
+// v2: calorías y proteína
+// ---------------------------------------------------------------------------
+export async function foodsOn(date) { return db.range('foodlog', date, date, 'date'); }
+export const foodTotals = (items) => items.reduce((t, f) => ({ kcal: t.kcal + (f.kcal || 0) * (f.qty || 1), prot: t.prot + (f.prot || 0) * (f.qty || 1) }), { kcal: 0, prot: 0 });
+
+export async function currentWeight() {
+  const ws = (await db.all('weights')).sort((a, b) => b.date.localeCompare(a.date));
+  return ws[0]?.kg ?? settings().profile.startWeight ?? null;
+}
+
+export async function nutritionTargets() {
+  const s = settings();
+  const kg = await currentWeight();
+  const p = s.profile;
+  const ref = s.nutrition.customKcal || energyReference({ age: p.age, heightCm: p.heightCm, kg, activity: s.nutrition.activity });
+  return { kcal: ref, custom: !!s.nutrition.customKcal, protein: proteinReference(kg), kg };
+}
+
+export async function addFood(date, slot, food, qty = 1) {
+  const rec = { id: uid(), date, slot, foodId: food.id || null, name: food.name, portion: food.portion || '', kcal: Math.round(food.kcal || 0), prot: Math.round((food.prot || 0) * 10) / 10, est: !!food.est, qty, at: Date.now() };
+  await db.put('foodlog', rec);
+  // La comida de esa franja queda marcada como realizada
+  const meals = await db.range('meals', date, date, 'date');
+  const m = meals.find((x) => x.slot === slot);
+  if (!m) await db.put('meals', { id: uid(), date, slot, foods: '', qty: '', time: new Date().toTimeString().slice(0, 5), done: true, at: Date.now() });
+  else if (!m.done) { m.done = true; delete m.demo; await db.put('meals', m); }
+  return rec;
+}
+
+/** Alimentos más usados en los últimos 21 días (para registrar en 1 toque). */
+export async function recentFoods(limit = 10) {
+  const from = addDays(today(), -21);
+  const items = await db.range('foodlog', from, today(), 'date');
+  const map = new Map();
+  for (const f of items) {
+    const k = f.foodId || f.name;
+    const e = map.get(k) || { n: 0, last: 0, food: { id: f.foodId, name: f.name, portion: f.portion, kcal: f.kcal, prot: f.prot, est: f.est } };
+    e.n++; e.last = Math.max(e.last, f.at); map.set(k, e);
+  }
+  return [...map.values()].sort((a, b) => b.n - a.n || b.last - a.last).slice(0, limit).map((e) => e.food);
+}

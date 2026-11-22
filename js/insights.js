@@ -3,14 +3,15 @@
 // nunca aplica cambios sin aprobación y analiza el contexto antes de juzgar.
 import * as db from './db.js';
 import {
-  dayProgress, habitContext, habitCompliance, habitDoneOn, getConfig, setConfig, settings, updateSettings,
+  dayProgress, habitContext, habitCompliance, habitDoneOn, nutritionTargets, getConfig, setConfig, settings, updateSettings,
   sleepGoalMin, runPlanStatus, advanceRunWeek, logChange, weeklyWeights, isDeload, isExamMode,
 } from './store.js';
 import { EXERCISES, CATEGORIES, RUN_PLAN } from './seed.js';
+import { dailyLoads, loadStatus } from './load.js';
 import { addDays, today, avg, sum, fmtHM, round1, uid, isoWeek, fmtNum1 } from './util.js';
 
 const DONE = (s) => s === 'done' || s === 'modified';
-const GROUPS = { study: ['study', 'review', 'exams'], venture: ['venture'], school: ['school'] };
+const GROUPS = { study: ['study', 'review', 'exams'], venture: ['venture'], school: ['school'], work: ['work'] };
 
 export async function weekMetrics(monday) {
   const end = addDays(monday, 6);
@@ -25,7 +26,7 @@ export async function weekMetrics(monday) {
   ]);
   const recBy = Object.fromEntries(recs.map((r) => [r.date, r]));
   const prog = [];
-  const groups = { study: { planned: 0, done: 0 }, venture: { planned: 0, done: 0 }, school: { planned: 0, done: 0 } };
+  const groups = { study: { planned: 0, done: 0 }, venture: { planned: 0, done: 0 }, school: { planned: 0, done: 0 }, work: { planned: 0, done: 0 } };
   let water = [];
   for (const d of dates) {
     const p = await dayProgress(d, { rec: recBy[d] || null, meals: meals.filter((m) => m.date === d) });
@@ -45,6 +46,10 @@ export async function weekMetrics(monday) {
   const runs = works.filter((w) => w.type === 'run');
   const bjj = works.filter((w) => w.type === 'bjj' && w.attended !== false);
   const bjjBlocks = dates.reduce((n, d) => n + [...(ctx[d]?.kinds || [])].filter((k) => k === 'bjj').length, 0);
+  const pre = works.filter((w) => w.type === 'preseason' && w.attended !== false);
+  const preBlocks = dates.reduce((n, d) => n + [...(ctx[d]?.kinds || [])].filter((k) => k === 'preseason').length, 0);
+  const [foods, loads] = await Promise.all([db.range('foodlog', monday, end, 'date'), dailyLoads(monday, end)]);
+  const kcalDays = dates.map((d) => foods.filter((f) => f.date === d).reduce((a, f) => a + f.kcal * (f.qty || 1), 0)).filter((v) => v > 0);
   return {
     dates, days: dates.length,
     progressAvg: avg(prog.map((p) => p.pct)), progressByDay: prog,
@@ -54,7 +59,9 @@ export async function weekMetrics(monday) {
     mealsAvg: avg(dates.map((d) => meals.filter((m) => m.date === d && m.done).length)), waterAvg: avg(water),
     calis: calis.length, runs: runs.length, runKm: sum(runs.map((r) => r.distanceKm)), runFeelAvg: avg(runs.map((r) => r.feel)),
     bjj: Math.max(bjj.length, bjjBlocks), bjjRpeAvg: avg(bjj.map((b) => b.rpe)), bjjFatigueAvg: avg(bjj.map((b) => b.fatigue)),
-    trainings: calis.length + runs.length + Math.max(bjj.length, bjjBlocks),
+    trainings: calis.length + runs.length + Math.max(bjj.length, bjjBlocks) + Math.max(pre.length, preBlocks),
+    preseason: Math.max(pre.length, preBlocks), kcalAvg: avg(kcalDays), kcalDays: kcalDays.length,
+    load: Object.values(loads).reduce((a, v) => a + v.total, 0),
     calisRpeAvg: avg(calis.map((c) => c.rpe)),
     groups, habits: hc,
     weightAvg: avg(weights.map((w) => w.kg)), weightN: weights.length,
@@ -105,6 +112,9 @@ export async function buildReport(monday, checkin = null) {
   if (ve != null && ve >= 0.8) good.push(`Avanzaste con el emprendimiento: ${cur.groups.venture.done} de ${cur.groups.venture.planned} bloques.`);
   if (cur.mealsAvg >= 4) good.push('Registraste casi todas tus comidas: buena base para rendir.');
   if (cur.habits.pct >= 75) good.push(`Hábitos: ${cur.habits.pct}% de cumplimiento.`);
+  if (cur.preseason >= 2) good.push(`${cur.preseason} sesiones de pretemporada.`);
+  const wk = pct(cur.groups.work);
+  if (wk != null && wk >= 0.8) good.push(`Cumpliste con el trabajo: ${cur.groups.work.done} de ${cur.groups.work.planned} días.`);
 
   if (st != null && st < 0.5) neglected.push(`Estudio: ${cur.groups.study.done} de ${cur.groups.study.planned} bloques.`);
   if (ve != null && ve < 0.5) neglected.push(`Emprendimiento: ${cur.groups.venture.done} de ${cur.groups.venture.planned} bloques.`);
@@ -116,6 +126,8 @@ export async function buildReport(monday, checkin = null) {
     const worst = Object.entries(cur.habits.byCat).filter(([, v]) => v.due).sort((a, b) => a[1].done / a[1].due - b[1].done / b[1].due)[0];
     if (worst) neglected.push(`Hábitos de ${CATEGORIES[worst[0]]?.toLowerCase() || worst[0]}: ${worst[1].done} de ${worst[1].due}.`);
   }
+  const tg = await nutritionTargets();
+  if (cur.kcalDays >= 3 && tg.kcal && cur.kcalAvg < tg.kcal * 0.7) neglected.push(`Energía: promediaste ≈${Math.round(cur.kcalAvg)} kcal en los días registrados, lejos de tu referencia (≈${tg.kcal}). Comer poco frena el rendimiento y la recuperación.`);
   if (!cur.weightN && !checkin?.weight) neglected.push('Sin control de peso esta semana (no es obligatorio, pero ayuda a ver la tendencia).');
 
   // --- Mejoró / empeoró (vs. semana anterior)
@@ -134,11 +146,14 @@ export async function buildReport(monday, checkin = null) {
     cmp('Fatiga', cur.fatigueAvg, prev.fatigueAvg, 0.5, (v) => `${fmtNum1(v)}/5`, false);
     cmp('FC en reposo', cur.hrRestAvg, prev.hrRestAvg, 3, (v) => `${Math.round(v)} lpm`, false);
     cmp('Comidas registradas por día', cur.mealsAvg, prev.mealsAvg, 0.7, fmtNum1);
+    cmp('Carga de entrenamiento', cur.load, prev.load, Math.max(300, (prev.load || 0) * 0.25), (v) => `${Math.round(v)}`, false);
   }
 
   // --- Contexto
+  const ls = await loadStatus(cur.dates[cur.dates.length - 1]);
+  if (ls.zone === 'spike' || ls.zone === 'high') change.push(`${ls.label}: ${ls.text}`);
   const tiredness = checkin?.tiredness;
-  const highFatigue = (cur.fatigueAvg != null && cur.fatigueAvg >= 3.6) || tiredness >= 4 || (cur.sleepAvg != null && cur.sleepAvg < goal - 60 && (cur.fatigueAvg ?? 0) >= 3);
+  const highFatigue = ls.zone === 'spike' || (cur.fatigueAvg != null && cur.fatigueAvg >= 3.6) || tiredness >= 4 || (cur.sleepAvg != null && cur.sleepAvg < goal - 60 && (cur.fatigueAvg ?? 0) >= 3);
   const lowCompliance = cur.progressAvg != null && cur.progressAvg < 55;
   if (lowCompliance && hardContext.length) change.push(`Fue una semana con contexto exigente (${hardContext.map(tagLabel).join(', ')}). Un cumplimiento más bajo es esperable: no es falta de disciplina.`);
   else if (lowCompliance) {

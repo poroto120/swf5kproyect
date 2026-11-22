@@ -1,14 +1,15 @@
-// PROGRESO — Cuerpo (peso y medidas), Recuperación (sueño y energía) y Semana.
+// PROGRESO — Cuerpo (peso y medidas), Recuperación (sueño y energía), Carga y Semana.
 import * as db from '../db.js';
 import { settings, weeklyWeights, weightReading, sleepGoalMin, getConfig } from '../store.js';
 import { weekMetrics } from '../insights.js';
 import { lineChart, barChart, comboChart, compareRows } from '../charts.js';
 import { today, addDays, esc, fmtShort, fmtKg, fmtHM, fmtNum1, mondayOf, avg, toMin, fromMin, isoWeek, DAYS_L, weekday, round1, parseYmd } from '../util.js';
-import { icon, bind, srcBadge } from '../ui.js';
+import { icon, bind, srcBadge, countNum } from '../ui.js';
+import { loadStatus, LOAD_LABEL, readiness } from '../load.js';
 import { bus } from '../bus.js';
 import { openWeightForm, openSleepForm, openWellnessForm } from '../quicklog.js';
 
-const TABS = [['cuerpo', 'Cuerpo'], ['recuperacion', 'Recuperación'], ['semana', 'Semana']];
+const TABS = [['cuerpo', 'Cuerpo'], ['recuperacion', 'Sueño'], ['carga', 'Carga'], ['semana', 'Semana']];
 let bodyRange = 'q';
 let recRange = 'w';
 
@@ -21,6 +22,7 @@ export async function render(el, params) {
   const body = el.querySelector('[data-body]');
   if (tab === 'cuerpo') await renderBody(body);
   if (tab === 'recuperacion') await renderRecovery(body);
+  if (tab === 'carga') await renderLoad(body);
   if (tab === 'semana') await renderWeek(body);
 }
 
@@ -192,4 +194,51 @@ async function renderWeek(el) {
     <section class="section"><div class="section-head"><h2 class="eyebrow">Informes anteriores</h2></div>
       <div class="list">${checkins.map((c) => `<a class="li" href="#/informe/${c.week}"><span class="ico">${icon('cal')}</span><div class="grow"><div class="title">Semana del ${esc(fmtShort(c.monday || date))}</div><div class="sub">${c.report?.metrics?.progressAvg != null ? `Cumplimiento ${Math.round(c.report.metrics.progressAvg)}%` : ''}${c.weight ? ` · ${fmtKg(c.weight)} kg` : ''}${c.demo ? ' · demo' : ''}</div></div>${icon('chev', 'chev')}</a>`).join('') || '<div class="empty">Tu primer informe aparece después del primer control semanal.</div>'}</div>
     </section>`;
+}
+
+// ---------------------------------------------------------------------------
+const LOAD_COLORS = { run: 'var(--accent)', bjj: 'var(--c-sport)', calisthenics: 'var(--c-acad)', preseason: 'var(--c-venture)', walk: 'var(--c-personal)', mobility: 'var(--c-free)' };
+async function renderLoad(el) {
+  const date = today();
+  const st = await loadStatus(date);
+  const days = Array.from({ length: 14 }, (_, i) => addDays(date, i - 13));
+  const recs = await db.range('recovery', days[0], date);
+  const recBy = Object.fromEntries(recs.map((r) => [r.date, r]));
+  const allLoads = st.loads;
+  // Semanas: 6 últimas (requiere cargar más días)
+  const from6 = mondayOf(addDays(date, -35));
+  const { dailyLoads } = await import('../load.js');
+  const longLoads = await dailyLoads(from6, date);
+  const weeks = Array.from({ length: 6 }, (_, i) => addDays(from6, i * 7));
+  const weekBars = weeks.map((m) => ({ label: `${Number(m.slice(8))}/${Number(m.slice(5, 7))}`, v: Array.from({ length: 7 }, (_, k) => longLoads[addDays(m, k)]?.total || 0).reduce((a, b) => a + b, 0) }));
+  const types = {};
+  for (const d of days.slice(-7)) for (const [t, v] of Object.entries(allLoads[d]?.byType || {})) types[t] = (types[t] || 0) + v;
+  const totalT = Object.values(types).reduce((a, b) => a + b, 0) || 1;
+  const vals = Object.values(allLoads).map((v) => v.total).filter((v) => v > 0);
+  const rd = days.map((d) => { const r = readiness(recBy[d], { yesterday: allLoads[addDays(d, -1)]?.total || 0, chronicDaily: avg(vals) || 0 }); return { x: DAYS_L[weekday(d)], y: r ? r.score : null }; });
+  const ratioPct = st.ratio != null ? Math.min(100, (st.ratio / 2) * 100) : 0;
+
+  el.innerHTML = `<div class="stagger">
+    <div class="card load-card zone-${st.zone}">
+      <div class="eyebrow">Carga aguda vs. habitual</div>
+      <div class="row between" style="margin-top:6px"><div style="font-weight:750;font-size:21px">${esc(st.label)}</div><div class="num" style="font-size:26px;font-weight:750">${st.ratio != null ? countNum(Math.round(st.ratio * 100) / 100, 'ratio', 2) : '—'}</div></div>
+      <div class="zone-bar"><i style="left:${ratioPct}%"></i><span style="width:40%"></span><span style="width:25%"></span><span style="width:10%"></span><span style="width:25%"></span></div>
+      <div class="zone-legend"><span>Baja</span><span>Equilibrada</span><span>Alta</span><span>Pico</span></div>
+      <p class="small muted" style="margin-top:8px">${esc(st.text)}</p>
+    </div>
+    <div class="grid2">
+      <div class="stat"><div class="label">${icon('bolt')} Últimos 7 días</div><div class="value">${countNum(st.acute, 'la')}</div><div class="meta">puntos de carga</div></div>
+      <div class="stat"><div class="label">${icon('gauge')} Semana habitual</div><div class="value">${countNum(st.chronicWeekly, 'lc')}</div><div class="meta">promedio de 4 semanas</div></div>
+    </div>
+    <section class="section"><div class="section-head"><h2 class="eyebrow">Carga diaria (14 días)</h2></div>
+      <div class="card">${barChart({ bars: days.map((d) => ({ label: DAYS_L[weekday(d)], v: allLoads[d]?.total || 0 })), empty: 'Registrá entrenamientos para ver tu carga.' })}</div></section>
+    <section class="section"><div class="section-head"><h2 class="eyebrow">Por tipo · esta semana</h2></div>
+      <div class="card">${Object.keys(types).length ? `<div class="stackbar">${Object.entries(types).sort((a, b) => b[1] - a[1]).map(([t, v]) => `<i style="flex:${v};background:${LOAD_COLORS[t]}"></i>`).join('')}</div>
+        <div class="legend">${Object.entries(types).sort((a, b) => b[1] - a[1]).map(([t, v]) => `<span><i style="background:${LOAD_COLORS[t]}"></i>${LOAD_LABEL[t]} ${Math.round((v / totalT) * 100)}%</span>`).join('')}</div>` : '<div class="chart-empty">Sin entrenamientos esta semana.</div>'}</div></section>
+    <section class="section"><div class="section-head"><h2 class="eyebrow">Carga semanal</h2></div>
+      <div class="card">${barChart({ bars: weekBars, showValues: true, yFmt: (v) => `${Math.round(v)}`, empty: 'Sin datos todavía.' })}</div></section>
+    <section class="section"><div class="section-head"><h2 class="eyebrow">Readiness (14 días)</h2></div>
+      <div class="card">${lineChart({ points: rd, min: 0, max: 100, band: [75, 100], empty: 'Registrá sueño y cómo te sentís para ver tu readiness.' })}<div class="legend"><span><i style="background:var(--accent-soft)"></i>Zona lista para rendir</span></div></div></section>
+    <p class="xs faint" style="margin:14px 4px">La carga es minutos × esfuerzo percibido (1–10) de cada sesión. Si marcás un entrenamiento sin detalles, se estima con la duración del bloque. Es una guía para no subir de golpe, no un diagnóstico.</p>
+  </div>`;
 }

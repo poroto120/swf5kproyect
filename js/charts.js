@@ -38,7 +38,7 @@ export function lineChart({ points, height = 150, band, avgLine, yFmt = fmtTick,
     ${ticks.map((t) => `<line class="grid" x1="${PAD_L}" x2="${W - PAD_R}" y1="${y(t)}" y2="${y(t)}"/><text x="${PAD_L - 6}" y="${y(t) + 3}" text-anchor="end">${esc(yFmt(t))}</text>`).join('')}
     ${area ? `<path class="area" d="${area}"/>` : ''}
     ${avgLine ? `<path class="line soft" d="${seg(avgLine)}"/>` : ''}
-    <path class="line" d="${seg(points)}"/>
+    <path class="line draw" pathLength="1" d="${seg(points)}"/>
     ${n <= 31 ? idx.map((i) => `<circle class="pt" cx="${x(i)}" cy="${y(points[i].y)}" r="${n > 14 ? 2.4 : 3.4}"><title>${esc(points[i].x)}: ${esc(yFmt(points[i].y))}</title></circle>`).join('') : ''}
     ${points.map((p, i) => (i % labelEvery === 0 || i === n - 1) ? `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${esc(p.x)}</text>` : '').join('')}
   </svg>`;
@@ -58,7 +58,7 @@ export function barChart({ bars, height = 150, goal, band, yFmt = fmtTick, max, 
     ${ticks.map((t) => `<line class="grid" x1="${PAD_L}" x2="${W - PAD_R}" y1="${y(t)}" y2="${y(t)}"/><text x="${PAD_L - 6}" y="${y(t) + 3}" text-anchor="end">${esc(yFmt(t))}</text>`).join('')}
     ${bars.map((b, i) => {
       const cx = PAD_L + slot * i + slot / 2, v = b.v || 0, h = Math.max(v ? 3 : 0, (H - PAD_T - PAD_B) - (y(v) - PAD_T));
-      return `<rect class="barr ${b.cls || ''}" x="${cx - bw / 2}" y="${H - PAD_B - h}" width="${bw}" height="${h}" rx="${Math.min(6, bw / 2)}"><title>${esc(b.label)}: ${esc(yFmt(v))}</title></rect>
+      return `<rect class="barr ${b.cls || ''}" style="--i:${i}" x="${cx - bw / 2}" y="${H - PAD_B - h}" width="${bw}" height="${h}" rx="${Math.min(6, bw / 2)}"><title>${esc(b.label)}: ${esc(yFmt(v))}</title></rect>
         ${showValues && v ? `<text class="val" x="${cx}" y="${H - PAD_B - h - 4}" text-anchor="middle">${esc(yFmt(v))}</text>` : ''}
         ${(i % labelEvery === 0 || i === n - 1) ? `<text x="${cx}" y="${H - 6}" text-anchor="middle">${esc(b.label)}</text>` : ''}`;
     }).join('')}
@@ -85,7 +85,7 @@ export function comboChart({ labels, bars, line, height = 160, barFmt = fmtTick,
     ${[bTop * 0.67, bTop * 0.34].map((t) => `<text x="${PAD_L - 6}" y="${yb(t) + 3}" text-anchor="end">${esc(barFmt(t))}</text>`).join('')}
     ${lv.length ? [hi - (hi - lo) * 0.33, lo + (hi - lo) * 0.34].map((t) => `<text x="${W - R + 5}" y="${yl(t) + 3}">${esc(lineFmt(t))}</text>`).join('') : ''}
     ${bars.map((v, i) => { const h = v ? (H - PAD_B) - yb(v) : 0; return `<rect class="barr mute" x="${cx(i) - bw / 2}" y="${H - PAD_B - h}" width="${bw}" height="${h}" rx="5"><title>${esc(labels[i])}: ${esc(barFmt(v))}</title></rect>`; }).join('')}
-    <path class="line alt" d="${d}"/>
+    <path class="line alt draw" pathLength="1" d="${d}"/>
     ${line.map((v, i) => v == null ? '' : `<circle class="pt" style="stroke:var(--info)" cx="${cx(i)}" cy="${yl(v)}" r="3"><title>${esc(labels[i])}: ${esc(lineFmt(v))}</title></circle>`).join('')}
     ${labels.map((l, i) => (i % labelEvery === 0 || i === n - 1) ? `<text x="${cx(i)}" y="${H - 6}" text-anchor="middle">${esc(l)}</text>` : '').join('')}
   </svg>`;

@@ -40,6 +40,12 @@ export const ICONS = {
   download: '<path d="M12 3v12M7.5 10.5L12 15l4.5-4.5M5 20h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
   upload: '<path d="M12 15V3M7.5 7.5L12 3l4.5 4.5M5 20h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
   clip: '<rect x="6" y="4.5" width="12" height="16" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9.5 4.5V3h5v1.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
+  work: '<rect x="3.5" y="7.5" width="17" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 7.5V5.5a1.5 1.5 0 0 1 1.5-1.5h3A1.5 1.5 0 0 1 15 5.5v2M3.5 12.5h17" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
+  ball: '<circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7.6l3.6 2.6-1.4 4.2H9.8L8.4 10.2z" fill="currentColor"/><path d="M12 7.6V3.6M15.6 10.2l3.9-1.3M14.2 14.4l2.4 3.4M9.8 14.4l-2.4 3.4M8.4 10.2L4.5 8.9" stroke="currentColor" stroke-width="1.6"/>',
+  search: '<circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
+  gauge: '<path d="M4.5 16.5a8 8 0 1 1 15 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M12 13.5l3.5-4" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="13.5" r="1.6" fill="currentColor"/>',
+  star: '<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.8l-5.2 2.8 1-5.8-4.3-4.1 5.9-.8z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
+  layers: '<path d="M12 3.5l8.5 4.5-8.5 4.5L3.5 8z M3.5 12l8.5 4.5 8.5-4.5M3.5 16l8.5 4.5 8.5-4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
   flame: '<path d="M12 21c-3.9 0-6.5-2.7-6.5-6.2 0-3.6 3-5.6 3.8-9.3 1.6 1.3 2.6 2.8 2.9 4.6 1-1 1.6-2.2 1.7-3.6 2.6 2.2 4.6 5 4.6 8.3 0 3.5-2.6 6.2-6.5 6.2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
 };
 export const icon = (name, cls = '') => `<svg viewBox="0 0 24 24" class="${cls}" aria-hidden="true">${ICONS[name] || ''}</svg>`;
@@ -53,10 +59,10 @@ export const LOGO = (size = 52) => `
 </svg>`;
 
 // ---------- Anillo de progreso ----------
-export function ring(pct, { size = 120, stroke = 11, label = '', sub = '', color = '' } = {}) {
+export function ring(pct, { size = 120, stroke = 11, label = '', sub = '', color = '', key = '' } = {}) {
   const r = (size - stroke) / 2, c = 2 * Math.PI * r;
   const p = Math.max(0, Math.min(100, pct || 0));
-  return `<div class="ring" style="width:${size}px;height:${size}px">
+  return `<div class="ring" style="width:${size}px;height:${size}px" ${key ? `data-key="${key}" data-pct="${p}"` : ''}>
     <svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
       <circle class="track" cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke-width="${stroke}"/>
       <circle class="prog" cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke-width="${stroke}" stroke-linecap="round"
@@ -65,6 +71,81 @@ export function ring(pct, { size = 120, stroke = 11, label = '', sub = '', color
     <div class="lbl"><div>${label}${sub ? `<span>${sub}</span>` : ''}</div></div>
   </div>`;
 }
+
+/** Número que se anima al cambiar: <b data-count="55" data-key="x">55</b> */
+export const countNum = (v, key, dec = 0) => `<span class="cnum" data-count="${v}" data-key="${key}" data-dec="${dec}">${fmtCount(v, dec)}</span>`;
+const fmtCount = (v, dec) => Number(v).toLocaleString('es-PY', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+const reduce = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+/** Lee el estado visible (anillos, números, estados) antes de re-renderizar. */
+export function snapshot(root) {
+  const out = {};
+  root.querySelectorAll('[data-key]').forEach((el) => { out[el.dataset.key] = { pct: el.dataset.pct, count: el.dataset.count, state: el.dataset.state }; });
+  return out;
+}
+
+/** Anima anillos y números desde el valor anterior, y hace "pop" en lo que cambió de estado. */
+export function enhance(root, prev = {}, fresh = false) {
+  if (reduce()) return;
+  root.querySelectorAll('.stagger').forEach((g) => [...g.children].forEach((c, i) => c.style.setProperty('--i', Math.min(i, 12))));
+  root.querySelectorAll('.ring[data-key]').forEach((el) => {
+    const to = Number(el.dataset.pct), p = prev[el.dataset.key];
+    const from = p?.pct != null ? Number(p.pct) : (fresh ? 0 : to);
+    if (from === to) return;
+    const prog = el.querySelector('.prog'); const c = Number(prog.getAttribute('stroke-dasharray'));
+    prog.style.transition = 'none'; prog.style.strokeDashoffset = c * (1 - from / 100);
+    prog.getBoundingClientRect();
+    requestAnimationFrame(() => { prog.style.transition = ''; prog.style.strokeDashoffset = c * (1 - to / 100); });
+  });
+  root.querySelectorAll('[data-count][data-key]').forEach((el) => {
+    const to = Number(el.dataset.count), p = prev[el.dataset.key], dec = Number(el.dataset.dec || 0);
+    const from = p?.count != null ? Number(p.count) : (fresh ? 0 : to);
+    if (from === to || !isFinite(from)) return;
+    const t0 = performance.now(), D = 750;
+    const step = (t) => {
+      const k = Math.min(1, (t - t0) / D), e = 1 - Math.pow(1 - k, 3);
+      el.textContent = fmtCount(from + (to - from) * e, dec);
+      if (k < 1) requestAnimationFrame(step);
+    };
+    el.textContent = fmtCount(from, dec);
+    requestAnimationFrame(step);
+  });
+  root.querySelectorAll('[data-state][data-key]').forEach((el) => {
+    const p = prev[el.dataset.key];
+    if (p && p.state !== el.dataset.state) { el.classList.remove('pop'); el.getBoundingClientRect(); el.classList.add('pop'); }
+  });
+}
+
+// ---------- Confeti ----------
+export function celebrate({ x, y, count = 70, spread = 1 } = {}) {
+  if (reduce()) return;
+  const cv = document.createElement('canvas');
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  cv.className = 'confetti'; cv.width = innerWidth * dpr; cv.height = innerHeight * dpr;
+  document.body.append(cv);
+  const ctx = cv.getContext('2d'); ctx.scale(dpr, dpr);
+  const cs = getComputedStyle(document.documentElement);
+  const colors = ['--accent', '--c-personal', '--c-sport', '--c-acad', '--c-venture', '--c-food'].map((v) => cs.getPropertyValue(v).trim() || '#C8F25F');
+  const ox = x ?? innerWidth / 2, oy = y ?? innerHeight * 0.35;
+  const parts = Array.from({ length: count }, () => {
+    const a = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 1.1 * spread, v = 5 + Math.random() * 7;
+    return { x: ox, y: oy, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: 3 + Math.random() * 4, c: colors[(Math.random() * colors.length) | 0], rot: Math.random() * 6, vr: (Math.random() - 0.5) * 0.4, sq: Math.random() > 0.5 };
+  });
+  const t0 = performance.now();
+  const frame = (t) => {
+    const el = t - t0;
+    ctx.clearRect(0, 0, innerWidth, innerHeight);
+    for (const p of parts) {
+      p.vy += 0.22; p.vx *= 0.985; p.x += p.vx; p.y += p.vy; p.rot += p.vr;
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot); ctx.globalAlpha = Math.max(0, 1 - el / 1600); ctx.fillStyle = p.c;
+      if (p.sq) ctx.fillRect(-p.r, -p.r / 2, p.r * 2, p.r); else { ctx.beginPath(); ctx.arc(0, 0, p.r / 1.4, 0, 7); ctx.fill(); }
+      ctx.restore();
+    }
+    if (el < 1600) requestAnimationFrame(frame); else cv.remove();
+  };
+  requestAnimationFrame(frame);
+}
+export const celebrateAt = (el, opts = {}) => { const r = el?.getBoundingClientRect?.(); celebrate(r ? { x: r.left + r.width / 2, y: r.top + r.height / 2, count: 34, spread: 1.6, ...opts } : opts); };
 
 // ---------- Hoja inferior ----------
 const layer = () => document.getElementById('layer');
