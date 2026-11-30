@@ -3,17 +3,19 @@ import * as db from '../db.js';
 import {
   settings, updateSettings, dayProgress, getConfig, habitContext, habitDueOn, habitDoneOn, habitLinkedOn, weekDoneCount, habitStreak,
   toggleHabit, setBlockStatus, saveRecovery, isExamMode, isDeload, planVersion, foodsOn, foodTotals, nutritionTargets,
+  plannedSport, waterTarget, runPlanStatus,
 } from '../store.js';
-import { todayReadiness } from '../load.js';
+import { todayReadiness, runAdvice } from '../load.js';
 import { today, fmtLong, greeting, nowMin, toMin, fmtHM, esc, addDays, weekday, uid, isoWeek, daysBetween, isStandalone, isIOS, fmtDur } from '../util.js';
 import { icon, ring, bind, sheet, toast, statusLabel, LOGO, countNum, celebrate, celebrateAt } from '../ui.js';
 import { bus } from '../bus.js';
-import { openSleepForm, openWellnessForm, openBjjForm, openRunForm, openTaskForm, addWater, toggleMealSlot, openPreseasonForm } from '../quicklog.js';
+import { openSleepForm, openWellnessForm, openBjjForm, openRunForm, openTaskForm, addWater, toggleMealSlot, openPreseasonForm, openSportForm } from '../quicklog.js';
 import { openFoodPicker } from './nutrition.js';
 import { upcomingToday } from '../reminders.js';
-import { MEAL_SLOTS, KINDS } from '../seed.js';
+import { MEAL_SLOTS, KINDS, SPORTS } from '../seed.js';
 
 const DONE = (s) => s === 'done' || s === 'modified';
+const addMin = (hhmm, m) => { const v = toMin(hhmm) + m; return `${String(Math.floor(v / 60)).padStart(2, '0')}:${String(v % 60).padStart(2, '0')}`; };
 const fmtK = (v) => Math.round(v).toLocaleString('es-PY');
 
 function primaryAction(b) {
@@ -30,7 +32,7 @@ export async function render(el) {
     getConfig('habits'), habitContext(addDays(date, -60), date), db.all('tasks'), upcomingToday(3), db.get('checkins', isoWeek(date)),
     planVersion(), foodsOn(date), nutritionTargets(),
   ]);
-  const { r: rd } = await todayReadiness(p.rec);
+  const [{ r: rd, load: ldst }, sport, wt, runSt] = await Promise.all([todayReadiness(p.rec), plannedSport(date), waterTarget(date), runPlanStatus()]);
   const rec = p.rec;
   const now = nowMin();
   const tracked = p.tracked;
@@ -56,8 +58,10 @@ export async function render(el) {
 
   // ---- Banners
   const banners = [];
-  if (pv < 2) banners.push(`<a class="banner glow" href="#/novedades"><span class="bi">${icon('sparkle')}</span><div class="grow"><b>Tu rutina nueva está lista</b><p>Trabajo, running diario, BJJ y calistenia. Revisala y aplicala cuando quieras.</p></div>${icon('chev', 'chev')}</a>`);
+  if (pv < 3) banners.push(`<a class="banner glow" href="#/novedades"><span class="bi">${icon('sparkle')}</span><div class="grow"><b>Tu rutina v3 está lista</b><p>Fútbol, básquet, BJJ a la mañana y running 2 veces por semana. Revisala y aplicala cuando quieras.</p></div>${icon('chev', 'chev')}</a>`);
   if (isIOS() && !isStandalone() && !s.dismissInstall) banners.push(`<div class="banner info"><span class="bi">${icon('phone')}</span><div class="grow"><b>Instalá PROJECT 5K</b><p>En Safari: Compartir → “Añadir a pantalla de inicio”. Los datos de la app instalada son independientes de Safari.</p><div class="row" style="margin-top:8px"><a class="link-btn" href="#/instalar">Ver guía</a><button class="link-btn faint" data-act="dismissInstall">Ocultar</button></div></div></div>`);
+  const intern = s.internship?.start ? daysBetween(date, s.internship.start) : null;
+  if (intern != null && intern >= 0 && intern <= 21) banners.push(`<a class="banner info" href="#/plan"><span class="bi">${icon('work')}</span><div class="grow"><b>${intern === 0 ? 'Hoy empieza tu pasantía' : `Tu pasantía empieza en ${intern} ${intern === 1 ? 'día' : 'días'}`}</b><p>Cuando quieras, armamos la rutina con el horario de trabajo. En Plan semanal podés volver a la rutina anterior o editarla.</p></div>${icon('chev', 'chev')}</a>`);
   if (s.demo) banners.push(`<div class="banner demo warn"><span class="bi">${icon('info')}</span><div class="grow"><b>Datos de demostración activos</b><p>Las gráficas incluyen datos de ejemplo.</p><a class="link-btn" href="#/datos">Eliminar datos demo</a></div></div>`);
   if (isExamMode(date)) banners.push(`<div class="banner"><span class="bi">${icon('book')}</span><div class="grow"><b>Modo exámenes hasta el ${esc(s.examUntil.split('-').reverse().slice(0, 2).join('/'))}</b><p>Running y emprendimiento son opcionales.</p></div></div>`);
   if (isDeload(date)) banners.push(`<div class="banner info"><span class="bi">${icon('moon')}</span><div class="grow"><b>Semana liviana</b><p>Menos carga para recuperar, hasta el ${esc(s.deloadUntil.split('-').reverse().slice(0, 2).join('/'))}.</p></div></div>`);
@@ -136,13 +140,43 @@ export async function render(el) {
     <div class="divider"></div>
     <div class="water">
       <span class="ico" style="color:var(--info)">${icon('drop')}</span>
-      <div class="grow"><div class="small"><b class="num">${water}</b><span class="muted"> de ${s.goals.water} vasos</span></div><div class="glasses" style="margin-top:6px">${Array.from({ length: Math.max(s.goals.water, water) }, (_, i) => `<i class="${i < water ? 'on' : ''}"></i>`).join('')}</div></div>
+      <div class="grow"><div class="small"><b class="num">${water}</b><span class="muted"> de ${wt.total} vasos${wt.extra ? ` · ${wt.base} + ${wt.extra} por deporte` : ''}</span></div><div class="glasses" style="margin-top:6px">${Array.from({ length: Math.max(wt.total, water) }, (_, i) => `<i class="${i < water ? 'on' : ''} ${i >= wt.base ? 'extra' : ''}"></i>`).join('')}</div></div>
       <button class="icon-btn" data-act="water-" aria-label="Quitar vaso">${icon('minus')}</button>
       <button class="icon-btn" data-act="water+" aria-label="Sumar vaso" style="background:color-mix(in srgb,var(--info) 18%,transparent);color:var(--info)">${icon('plus')}</button>
     </div>
   </div>`;
 
   const theme = (await getConfig('plan'))[weekday(date)]?.theme || '';
+
+  // ---- ¿Corro hoy?
+  const runBlock = p.blocks.find((b) => b.kind === 'run' && b.track);
+  const adv = runAdvice({ runBlock, sportMin: sport.teamMin, sportNames: sport.teamNames, rd, zone: ldst.zone, runStatus: runSt });
+  const runDone = runBlock && DONE(p.day.statuses[runBlock.id]?.s);
+  const adviceCard = runDone ? '' : `<a class="card advice-card tone-${adv.tone}" href="${adv.href || '#/entrenar/correr'}">
+    <span class="qi" style="--cat:${adv.tone === 'ok' ? 'var(--accent)' : adv.tone === 'warn' ? 'var(--warn)' : adv.tone === 'bad' ? 'var(--bad)' : 'var(--c-personal)'}">${icon(adv.tone === 'rest' ? 'moon' : 'run')}</span>
+    <div class="grow"><div class="eyebrow">¿Corro hoy?</div><div style="font-weight:700;font-size:15.5px;margin-top:2px">${esc(adv.title)}</div><p class="xs muted" style="margin-top:2px">${esc(adv.text)}</p></div>
+  </a>`;
+
+  // ---- Combustible del día (si hay 2 o más sesiones)
+  const sessions = sport.list.filter((b) => b.kind !== 'calisthenics' || sport.list.length > 1).sort((a, b) => a.start.localeCompare(b.start));
+  let fuelCard = '';
+  if (sessions.length >= 2) {
+    const tips = [];
+    const name = (b) => ({ football: 'fútbol', basketball: 'básquet', bjj: 'BJJ', run: 'running', calisthenics: 'calistenia', preseason: 'fútbol' })[b.kind];
+    const first = sessions[0];
+    if (first.kind === 'run' && toMin(first.start) < 9 * 60) tips.push({ t: addMin(first.start, -25), txt: 'Antes de correr: un vaso de agua y, si tenés hambre, media banana. El desayuno completo, después.' });
+    else tips.push({ t: addMin(first.start, -60), txt: `Desayuno 1 h antes del ${name(first)}: pan, avena o banana + leche o huevo.` });
+    if (first.kind === 'run' && toMin(first.start) < 9 * 60) tips.push({ t: first.end, txt: 'Después del running: desayuno con carbohidrato y proteína (pan, avena o fruta + leche, huevo o queso).' });
+    for (let i = 0; i < sessions.length - 1; i++) {
+      const a = sessions[i], b = sessions[i + 1], gap = toMin(b.start) - toMin(a.end);
+      if (gap < 60) tips.push({ t: a.end, txt: `Entre ${name(a)} y ${name(b)} (${gap} min): banana, jugo o bebida deportiva, y agua.` });
+      else if (gap >= 120) tips.push({ t: addMin(b.start, -75), txt: `1–2 h antes del ${name(b)}: merienda con carbohidratos (pan, fruta, leche).` });
+    }
+    const last = sessions[sessions.length - 1];
+    tips.push({ t: last.end, txt: `Después del ${name(last)}: proteína + carbohidrato (carne, pollo o huevo con arroz, papa o mandioca).` });
+    fuelCard = `<section class="section"><div class="section-head"><h2 class="eyebrow">Combustible de hoy · ${fmtDur(sport.minutes)} de deporte</h2></div>
+      <div class="card fuel">${tips.map((x) => `<div class="fuel-row"><span class="num">${esc(x.t)}</span><i></i><p>${esc(x.txt)}</p></div>`).join('')}</div></section>`;
+  }
 
   el.innerHTML = `
     <header class="topbar">
@@ -167,6 +201,7 @@ export async function render(el) {
     </section>
     ${nowCard}
     <section>${readinessCard}</section>
+    ${adviceCard}
 
     <section class="section">
       <div class="section-head"><h2 class="eyebrow">Plan de hoy</h2>
@@ -174,6 +209,7 @@ export async function render(el) {
       ${p.blocks.length ? `<div class="blocks">${p.blocks.map(blockRow).join('')}</div><p class="xs faint" style="margin:6px 4px 0">Deslizá una actividad hacia la derecha para completarla.</p>` : `<div class="empty card">No hay bloques para hoy. <a class="link-btn" href="#/plan">Editar plan</a></div>`}
     </section>
 
+    ${fuelCard}
     <section class="section">
       <div class="section-head"><h2 class="eyebrow">Energía e hidratación</h2><a class="link" href="#/comida">Detalle</a></div>
       ${energyCard}
@@ -223,6 +259,7 @@ export async function render(el) {
     else if (b.kind === 'run' || b.kind === 'walk') toast(`${b.title} completado`, { action: 'Registrar datos', onAction: () => openRunForm({ planSession: !!b.plan5k }) });
     else if (b.kind === 'calisthenics') toast('Marcada sin registrar series', { action: 'Abrir rutina', onAction: () => bus.go(`#/play/${b.routine || 'A'}`) });
     else if (b.kind === 'preseason') toast('Pretemporada completada', { action: 'Detalles', onAction: () => openPreseasonForm() });
+    else if (SPORTS[b.kind]) toast(`${SPORTS[b.kind].label} completado`, { action: 'Detalles', onAction: () => openSportForm(b.kind) });
   }
 
   // Deslizar para completar

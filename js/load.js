@@ -1,14 +1,14 @@
 // Carga de entrenamiento (minutos × esfuerzo percibido, método "session-RPE")
 // y "readiness": qué tan preparado estás hoy. Todo es orientativo, no un diagnóstico.
 import * as db from './db.js';
-import { getConfig, sleepGoalMin } from './store.js';
+import { planOn, sleepGoalMin } from './store.js';
 import { addDays, today, toMin, weekday, dateRange, avg } from './util.js';
 
-const DEF_MIN = { bjj: 60, preseason: 90, calisthenics: 40, run: 35, walk: 30, mobility: 15 };
-const DEF_RPE = { bjj: 7, preseason: 7, calisthenics: 5, run: 5, walk: 2, mobility: 2 };
+const DEF_MIN = { football: 120, basketball: 150, bjj: 60, preseason: 90, calisthenics: 40, run: 35, walk: 30, mobility: 15 };
+const DEF_RPE = { football: 7, basketball: 7, bjj: 7, preseason: 7, calisthenics: 5, run: 5, walk: 2, mobility: 2 };
 const FEEL_TO_RPE = { 1: 9, 2: 7, 3: 5, 4: 4, 5: 3 }; // sensaciones de running: 1 muy duro … 5 muy fácil
 export const LOAD_TYPES = Object.keys(DEF_MIN);
-export const LOAD_LABEL = { bjj: 'BJJ', preseason: 'Pretemporada', calisthenics: 'Calistenia', run: 'Running', walk: 'Caminata', mobility: 'Movilidad' };
+export const LOAD_LABEL = { football: 'Fútbol', basketball: 'Básquet', bjj: 'BJJ', preseason: 'Pretemporada', calisthenics: 'Calistenia', run: 'Running', walk: 'Caminata', mobility: 'Movilidad' };
 
 export function sessionLoad(w) {
   if (!LOAD_TYPES.includes(w.type) || w.attended === false) return 0;
@@ -19,7 +19,7 @@ export function sessionLoad(w) {
 
 /** Carga por día (y por tipo) entre dos fechas, incluyendo bloques marcados sin registro detallado. */
 export async function dailyLoads(from, to) {
-  const [works, days, plan] = await Promise.all([db.range('workouts', from, to, 'date'), db.range('days', from, to), getConfig('plan')]);
+  const [works, days] = await Promise.all([db.range('workouts', from, to, 'date'), db.range('days', from, to)]);
   const out = {};
   for (const d of dateRange(from, to)) out[d] = { total: 0, byType: {} };
   const seen = new Set();
@@ -34,7 +34,7 @@ export async function dailyLoads(from, to) {
     if (!out[d.date]) continue;
     for (const [bid, st] of Object.entries(d.statuses || {})) {
       if (!(st.s === 'done' || st.s === 'modified') || !LOAD_TYPES.includes(st.kind) || seen.has(`${d.date}|${st.kind}`)) continue;
-      const b = plan[weekday(d.date)]?.blocks.find((x) => x.id === bid);
+      const b = (await planOn(d.date))[weekday(d.date)]?.blocks.find((x) => x.id === bid);
       const dur = b && b.start && b.end ? toMin(b.end) - toMin(b.start) : DEF_MIN[st.kind];
       const l = Math.round(Math.max(10, dur) * DEF_RPE[st.kind]);
       seen.add(`${d.date}|${st.kind}`);
@@ -90,4 +90,21 @@ export async function todayReadiness(rec) {
   const y = st.loads[addDays(today(), -1)]?.total || 0;
   const vals = Object.values(st.loads).map((v) => v.total);
   return { r: readiness(rec, { yesterday: y, chronicDaily: avg(vals.filter((v) => v > 0)) || 0, ratio: st.ratio }), load: st };
+}
+
+// ---------------------------------------------------------------------------
+// ¿Corro hoy? Consejo diario de running según el plan, la carga y el readiness.
+// ---------------------------------------------------------------------------
+export function runAdvice({ runBlock, sportMin, sportNames, rd, zone, runStatus }) {
+  const lvl = rd?.level;
+  const heavy = zone === 'spike' || zone === 'high';
+  if (runBlock) {
+    if (lvl === 'bad' || zone === 'spike') return { tone: 'bad', title: 'Cambiá el running por caminata', text: 'Llegás cargado: 30 minutos caminando o descanso. La sesión del plan la hacés el próximo día de running.' };
+    if (lvl === 'warn' || heavy) return { tone: 'warn', title: 'Trote suave de 20 minutos', text: `Sin intervalos ni ritmo: solo soltar piernas, a ritmo de charla.${runStatus?.phase === 2 ? ' La sesión de calidad la movés al próximo día de running.' : ''}` };
+    if (runStatus?.finished) return { tone: 'ok', title: 'Semana del plan completa', text: 'Si querés correr, que sea suave. Pasá de semana desde Entrenar → Running.' };
+    return { tone: 'ok', title: `Toca la sesión del plan 5K${runStatus ? ` · semana ${runStatus.week}` : ''}`, text: runStatus ? `${runStatus.sessionLabel || runStatus.plan.label}. Calentá caminando 5 minutos.` : 'Calentá caminando 5 minutos.', href: '#/play-run' };
+  }
+  if (sportMin >= 90) return { tone: 'rest', title: 'Hoy no corras', text: `Ya tenés ${String(Math.round(sportMin / 60 * 10) / 10).replace('.', ',')} h de ${sportNames}: eso suma más kilómetros que una salida. Guardá piernas para el lunes y el sábado.` };
+  if (lvl === 'ok' && !heavy && sportMin < 60) return { tone: 'ok', title: 'Opcional: trote suave de 20 minutos', text: 'Si tenés ganas. Ritmo de charla y terreno blando.' };
+  return { tone: 'rest', title: 'Hoy descanso de running', text: 'Movilidad o una caminata si querés moverte.' };
 }

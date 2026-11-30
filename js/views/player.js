@@ -271,14 +271,15 @@ export async function renderCalis(el, params) {
 // Running guiado
 // ---------------------------------------------------------------------------
 const RKEY = 'p5k:activeRun';
+const PHASE_NAME = { run: 'Trote suave', walk: 'Caminata', fast: 'Ritmo rápido' };
 
 export async function renderRun(el) {
   const status = await runPlanStatus();
-  const intervals = runIntervals(status.week);
+  const intervals = runIntervals(status.week, status.session);
   const total = intervals.reduce((a, i) => a + i.s, 0);
   let st = null;
   try { st = JSON.parse(localStorage.getItem(RKEY) || 'null'); } catch {}
-  if (!st || st.week !== status.week) st = { week: status.week, startedAt: null, pausedAt: null, paused: 0, offset: 0, lastIdx: -1, done: false };
+  if (!st || st.week !== status.week || (st.session ?? 0) !== status.session) st = { week: status.week, session: status.session, startedAt: null, pausedAt: null, paused: 0, offset: 0, lastIdx: -1, done: false };
   const save = () => localStorage.setItem(RKEY, JSON.stringify(st));
   document.body.classList.add('no-nav');
   document.getElementById('view').classList.add('full');
@@ -297,7 +298,7 @@ export async function renderRun(el) {
     el.innerHTML = `<div class="player">
       <div class="player-top"><button class="icon-btn" data-a="exit" aria-label="Salir">${icon('x')}</button><div class="player-progress"><i data-prog></i></div><span class="small muted num" data-tot></span></div>
       <div class="player-main">
-        <div class="eyebrow center">Plan 5K · semana ${status.week}</div>
+        <div class="eyebrow center">Plan 5K · semana ${status.week}${status.phase === 2 ? ` · ${esc(status.sessionLabel.split(':')[0])}` : ''}</div>
         ${st.done ? `<h2>¡Sesión completa!</h2><p class="center muted">Registrá la distancia (de Mi Fitness o estimada) y cómo te sentiste.</p>` : `
         <div class="phase" data-phase></div>
         <div class="big-timer" data-left>0:00</div>
@@ -316,18 +317,19 @@ export async function renderRun(el) {
       const loc = locate(t);
       const iv = intervals[loc.i];
       if (st.startedAt && !st.done && loc.i !== st.lastIdx) {
-        if (st.lastIdx !== -1) { beep(2, iv.t === 'run' ? 990 : 660); say(iv.t === 'run' ? 'Trotá suave' : (loc.i === intervals.length - 1 ? 'Caminá. Vuelta a la calma' : 'Caminá')); }
+        if (st.lastIdx !== -1) { beep(iv.t === 'fast' ? 3 : 2, iv.t === 'walk' ? 660 : 990); say(iv.t === 'fast' ? (iv.s >= 1200 ? 'Arranca el test. Ritmo parejo' : 'Rápido. Fuerte pero controlado') : iv.t === 'run' ? 'Trotá suave' : (loc.i === intervals.length - 1 ? 'Caminá. Vuelta a la calma' : 'Caminá')); }
         st.lastIdx = loc.i; save();
       }
       const q = (s) => el.querySelector(s);
       if (q('[data-prog]')) q('[data-prog]').style.width = `${(t / total) * 100}%`;
       if (q('[data-tot]')) q('[data-tot]').textContent = fmtClock(t);
       if (st.done) return;
-      q('[data-phase]').textContent = iv.t === 'run' ? 'Trote suave' : 'Caminata';
-      q('[data-phase]').classList.toggle('walk', iv.t !== 'run');
+      q('[data-phase]').textContent = PHASE_NAME[iv.t];
+      q('[data-phase]').classList.toggle('walk', iv.t === 'walk');
+      q('[data-phase]').classList.toggle('fast', iv.t === 'fast');
       q('[data-left]').textContent = fmtClock(Math.ceil(loc.left));
       q('[data-label]').textContent = iv.label;
-      q('[data-next]').textContent = intervals[loc.i + 1] ? `${intervals[loc.i + 1].t === 'run' ? 'Trote' : 'Caminata'} · ${fmtClock(intervals[loc.i + 1].s)}` : 'Fin de la sesión';
+      q('[data-next]').textContent = intervals[loc.i + 1] ? `${PHASE_NAME[intervals[loc.i + 1].t]} · ${fmtClock(intervals[loc.i + 1].s)}` : 'Fin de la sesión';
       q('[data-ivs]').querySelectorAll('i').forEach((x, k) => { x.classList.toggle('cur', k === loc.i); x.classList.toggle('past', k < loc.i); });
       if (st.startedAt && t >= total) { st.done = true; st.endedAt = Date.now(); save(); beep(3, 990); say('Sesión completa. Muy bien.'); releaseAwake(); draw(); celebrate({ count: 150 }); }
     };

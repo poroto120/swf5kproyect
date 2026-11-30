@@ -3,98 +3,108 @@
 // peso, edad y altura se cargan en el dispositivo durante el onboarding.
 
 // ---------------------------------------------------------------------------
-// Planificación semanal v2 (temporada de trabajo). Editable desde la app.
+// Planificación semanal v3 (vacaciones de verano hasta la pasantía). Editable desde la app.
 // ---------------------------------------------------------------------------
-export const PLAN_VERSION = 2;
+export const PLAN_VERSION = 3;
 
+// Vacaciones de verano (hasta la pasantía de enero): fútbol, básquet, BJJ a la mañana.
+// Running 2 veces por semana en los días sin fútbol; domingo de descanso.
 const PLAN_TEXT = {
-  1: `LUNES — CORRER + TRABAJO + BJJ
-05:30 | Despertar
-06:00-07:00 | Running suave
-07:00-07:40 | Ducha y desayuno
-08:00-16:00 | Trabajo
-12:00-12:40 | Almuerzo
-16:15-16:45 | Merienda y descanso
-17:00-18:00 | BJJ
-18:10-18:40 | Recuperación y ducha
-19:00-19:45 | Cena
-20:00-20:30 | Preparar el día siguiente
-21:00 | Desconexión
-21:30 | Dormir`,
-  2: `MARTES — CORRER + TRABAJO + CALISTENIA
-05:30 | Despertar
-06:00-07:00 | Running · plan 5K
-07:00-07:40 | Ducha y desayuno
-08:00-16:00 | Trabajo
-12:00-12:40 | Almuerzo
-16:15-16:45 | Merienda y descanso
-17:00-17:45 | Calistenia A
-17:45-18:15 | Recuperación
-18:15-19:00 | Tiempo libre
-19:00-19:45 | Cena
-20:00-20:30 | Preparar el día siguiente
-21:00 | Desconexión
-21:30 | Dormir`,
-  3: `MIÉRCOLES — CORRER + TRABAJO + BJJ
-05:30 | Despertar
-06:00-07:00 | Running suave
-07:00-07:40 | Ducha y desayuno
-08:00-16:00 | Trabajo
-12:00-12:40 | Almuerzo
-16:15-16:45 | Merienda y descanso
-17:00-18:00 | BJJ
-18:10-18:40 | Recuperación y ducha
-19:00-19:45 | Cena
-20:00-20:30 | Preparar el día siguiente
-21:00 | Desconexión
-21:30 | Dormir`,
-  4: `JUEVES — CORRER + TRABAJO + CALISTENIA
-05:30 | Despertar
-06:00-07:00 | Running · plan 5K
-07:00-07:40 | Ducha y desayuno
-08:00-16:00 | Trabajo
-12:00-12:40 | Almuerzo
-16:15-16:45 | Merienda y descanso
-17:00-17:45 | Calistenia B
-17:45-18:15 | Recuperación
-18:15-19:00 | Tiempo libre
-19:00-19:45 | Cena
-20:00-20:30 | Preparar el día siguiente
-21:00 | Desconexión
-21:30 | Dormir`,
-  5: `VIERNES — CORRER + TRABAJO + BJJ
-05:30 | Despertar
-06:00-07:00 | Running suave
-07:00-07:40 | Ducha y desayuno
-08:00-16:00 | Trabajo
-12:00-12:40 | Almuerzo
-16:15-16:45 | Merienda y descanso
-17:00-18:00 | BJJ
-18:10-18:40 | Recuperación y ducha
-19:00-19:45 | Cena
-19:45-21:00 | Tiempo libre
-21:30 | Dormir`,
-  6: `SÁBADO — CORRER + PIERNAS + EMPRENDIMIENTO
-05:30 | Despertar
-06:00-07:00 | Running · plan 5K
-07:00-08:00 | Ducha y desayuno
-09:00-09:45 | Calistenia C
+  1: `LUNES — RUNNING + BÁSQUET
+06:30 | Despertar
+07:00-08:00 | Running · plan 5K
+08:00-08:40 | Ducha y desayuno
 10:00-12:00 | Emprendimiento
-12:30-13:30 | Almuerzo
-13:30-18:00 | Amigos, familia y ocio
+12:15-13:00 | Almuerzo
+13:00-14:30 | Descanso
+14:30-15:00 | Merienda
+15:30-18:00 | Básquet
+18:15-18:45 | Recuperación y ducha
 19:00-19:45 | Cena
-21:30 | Dormir`,
-  0: `DOMINGO — RECUPERACIÓN Y PLANIFICACIÓN
-05:30 | Despertar
-06:00-07:00 | Trote regenerativo o caminata
-07:00-08:00 | Ducha y desayuno
-09:00-09:20 | Movilidad
+20:30-21:00 | Preparar el día siguiente
+21:45 | Desconexión
+22:15 | Dormir`,
+  2: `MARTES — FÚTBOL + CALISTENIA
+06:45 | Despertar
+07:00-07:30 | Desayuno
+08:00-10:00 | Fútbol
+10:15-10:45 | Media mañana y ducha
+10:45-12:15 | Emprendimiento
+12:15-13:00 | Almuerzo
+13:00-16:30 | Tiempo libre
+16:30-17:00 | Merienda
+17:00-17:45 | Calistenia A
+17:45-18:05 | Movilidad
+19:00-19:45 | Cena
+20:30-21:00 | Preparar el día siguiente
+21:45 | Desconexión
+22:15 | Dormir`,
+  3: `MIÉRCOLES — FÚTBOL + BJJ + BÁSQUET
+06:45 | Despertar
+07:00-07:30 | Desayuno
+08:00-10:00 | Fútbol
+10:00-10:20 | Colación y agua
+10:30-11:30 | BJJ
+11:45-12:15 | Ducha y recuperación
+12:15-13:00 | Almuerzo
+13:00-14:30 | Siesta o descanso
+14:30-15:00 | Merienda
+15:30-18:00 | Básquet
+18:15-18:45 | Recuperación y ducha
+19:00-19:45 | Cena
+20:30-21:00 | Preparar el día siguiente
+21:30 | Desconexión
+22:00 | Dormir`,
+  4: `JUEVES — FÚTBOL + BJJ
+06:45 | Despertar
+07:00-07:30 | Desayuno
+08:00-10:00 | Fútbol
+10:00-10:20 | Colación y agua
+10:30-11:30 | BJJ
+11:45-12:15 | Ducha y recuperación
+12:15-13:00 | Almuerzo
+13:00-15:00 | Tiempo libre
+15:00-16:30 | Emprendimiento
+16:30-17:00 | Merienda
+17:30-17:50 | Movilidad
+19:00-19:45 | Cena
+20:30-21:00 | Preparar el día siguiente
+21:45 | Desconexión
+22:15 | Dormir`,
+  5: `VIERNES — FÚTBOL + BJJ + BÁSQUET
+06:45 | Despertar
+07:00-07:30 | Desayuno
+08:00-10:00 | Fútbol
+10:00-10:20 | Colación y agua
+10:30-11:30 | BJJ
+11:45-12:15 | Ducha y recuperación
+12:15-13:00 | Almuerzo
+13:00-14:30 | Siesta o descanso
+14:30-15:00 | Merienda
+15:30-18:00 | Básquet
+18:15-18:45 | Recuperación y ducha
+19:00-19:45 | Cena
+19:45-22:00 | Amigos, familia y ocio
+22:30 | Dormir`,
+  6: `SÁBADO — RUNNING + FUERZA
+07:30 | Despertar
+08:00-09:00 | Running · plan 5K
+09:00-09:40 | Desayuno
+10:00-10:45 | Calistenia B
+12:30-13:30 | Almuerzo
+13:30-19:00 | Amigos, familia y ocio
+19:30 | Cena
+22:30 | Dormir`,
+  0: `DOMINGO — DESCANSO Y PLANIFICACIÓN
+08:00 | Despertar
+09:00-09:30 | Caminata suave opcional
+10:00-10:20 | Movilidad
 12:30 | Almuerzo
 14:00-17:00 | Familia, amigos y ocio
 17:00-17:30 | Revisar objetivos
 19:00 | Cena
-20:30 | Preparar lunes
-21:30 | Dormir`,
+21:00-21:30 | Preparar lunes
+22:00 | Dormir`,
 };
 
 /** Clasifica un bloque por su título: categoría, tipo y si cuenta para el progreso. */
@@ -106,7 +116,9 @@ export function classify(title) {
   if (rt) return r('deporte', 'calisthenics', true, { routine: rt[1].toUpperCase() });
   if (/express/.test(t)) return r('deporte', 'calisthenics', true, { routine: 'X' });
   if (/calistenia|fuerza/.test(t)) return r('deporte', 'calisthenics', true, { routine: 'A' });
-  if (/pretemporada|f[úu]tbol/.test(t)) return r('deporte', 'preseason', true);
+  if (/pretemporada/.test(t)) return r('deporte', 'preseason', true);
+  if (/f[úu]tbol/.test(t)) return r('deporte', 'football', true);
+  if (/b[áa]squet|basket/.test(t)) return r('deporte', 'basketball', true);
   if (/bjj|jiu/.test(t)) return r('deporte', 'bjj', true);
   if (/running|trote|correr/.test(t)) return r('deporte', 'run', true, /plan 5k/.test(t) ? { plan5k: true } : {});
   if (/caminata/.test(t)) return r('deporte', 'walk', true);
@@ -120,7 +132,7 @@ export function classify(title) {
   if (/\btrabajo\b/.test(t)) return r('trabajo', 'work', true);
   if (/revisar objetivos/.test(t)) return r('personal', 'goals', true);
   if (/preparar/.test(t)) return r('personal', 'prep', true);
-  if (/desayuno|almuerzo|merienda|cena/.test(t)) return r('comida', 'meal', false);
+  if (/desayuno|almuerzo|merienda|cena|colaci|media ma[ñn]ana/.test(t)) return r('comida', 'meal', false);
   if (/dormir/.test(t)) return r('personal', 'sleep', false);
   if (/despertar/.test(t)) return r('personal', 'wake', false);
   if (/desconexi/.test(t)) return r('personal', 'disconnect', false);
@@ -138,7 +150,7 @@ export function buildPlan() {
       blocks: lines.slice(1).map((line, i) => {
         const [time, title] = line.split('|').map((s) => s.trim());
         const [start, end = ''] = time.split('-');
-        return { id: `v2d${wd}-${String(i).padStart(2, '0')}`, start, end, title, ...classify(title) };
+        return { id: `v3d${wd}-${String(i).padStart(2, '0')}`, start, end, title, ...classify(title) };
       }),
     };
   }
@@ -157,9 +169,15 @@ export const CATEGORIES = {
 
 export const KINDS = {
   work: 'Trabajo', school: 'Colegio', study: 'Estudio', review: 'Repaso', exams: 'Exámenes',
-  run: 'Running', walk: 'Caminata', calisthenics: 'Calistenia', bjj: 'BJJ', preseason: 'Pretemporada', mobility: 'Movilidad', recovery: 'Recuperación',
+  run: 'Running', walk: 'Caminata', calisthenics: 'Calistenia', bjj: 'BJJ', football: 'Fútbol', basketball: 'Básquet', preseason: 'Pretemporada', mobility: 'Movilidad', recovery: 'Recuperación',
   venture: 'Emprendimiento', goals: 'Revisar objetivos', prep: 'Preparar día siguiente', read: 'Lectura',
   meal: 'Comida', sleep: 'Dormir', wake: 'Despertar', disconnect: 'Desconexión', free: 'Libre / descanso',
+};
+
+// Deportes de equipo con registro propio (tipo de sesión y estadísticas).
+export const SPORTS = {
+  football: { label: 'Fútbol', icon: 'ball', color: 'var(--c-venture)', days: 'Mar a vie · 08:00', min: 120, types: ['Entrenamiento', 'Partido', 'Físico', 'Técnico-táctico', 'Regenerativo'], stats: [['goals', 'Goles'], ['assists', 'Asistencias']] },
+  basketball: { label: 'Básquet', icon: 'hoop', color: 'var(--c-sport)', days: 'Lun · mié · vie · 15:30', min: 150, types: ['Entrenamiento', 'Partido', 'Físico', 'Tiro', 'Táctico'], stats: [['points', 'Puntos'], ['rebounds', 'Rebotes'], ['assists', 'Asistencias']] },
 };
 
 // ---------------------------------------------------------------------------
@@ -492,14 +510,15 @@ export const ROUTINE_ORDER = ['A', 'B', 'C', 'X', 'F', 'H', 'M'];
 let hid = 0;
 const H = (name, cat, freq, opt = {}) => ({ id: `h${String(++hid).padStart(2, '0')}`, name, cat, freq, days: [], times: 3, link: null, active: true, ...opt });
 export const SEED_HABITS = [
-  H('Ir al trabajo', 'trabajo', 'days', { days: [1, 2, 3, 4, 5], link: 'work' }),
-  H('Running', 'deporte', 'daily', { link: 'run' }),
-  H('BJJ', 'deporte', 'days', { days: [1, 3, 5], link: 'bjj' }),
-  H('Calistenia', 'deporte', 'days', { days: [2, 4, 6], link: 'calisthenics' }),
-  H('Pretemporada', 'deporte', 'times', { times: 3, link: 'preseason', active: false }),
+  H('Fútbol', 'deporte', 'days', { days: [2, 3, 4, 5], link: 'football' }),
+  H('Básquet', 'deporte', 'days', { days: [1, 3, 5], link: 'basketball' }),
+  H('BJJ', 'deporte', 'days', { days: [3, 4, 5], link: 'bjj' }),
+  H('Running', 'deporte', 'days', { days: [1, 6], link: 'run' }),
+  H('Calistenia', 'deporte', 'days', { days: [2, 6], link: 'calisthenics' }),
   H('Movilidad', 'deporte', 'times', { times: 2, link: 'mobility' }),
+  H('Ir al trabajo (pasantía)', 'trabajo', 'days', { days: [1, 2, 3, 4, 5], link: 'work', active: false }),
   H('Estudiar', 'academia', 'times', { times: 2, link: 'study' }),
-  H('Trabajar en mi empresa', 'emprendimiento', 'days', { days: [6], link: 'venture' }),
+  H('Trabajar en mi empresa', 'emprendimiento', 'days', { days: [1, 2, 4], link: 'venture' }),
   H('Avanzar proyectos', 'emprendimiento', 'times', { times: 2 }),
   H('Reunión con mi socio', 'emprendimiento', 'times', { times: 1 }),
   H('Dormir correctamente', 'personal', 'daily', { link: 'sleep' }),
@@ -510,29 +529,60 @@ export const SEED_HABITS = [
   H('Tiempo con familia y amigos', 'personal', 'times', { times: 3 }),
 ];
 
-/** Ajustes de hábitos que propone la v2 a quien ya usaba la app. Devuelve { habits, changes }. */
-export function habitsForV2(habits) {
+// Cómo queda cada hábito enlazado en la rutina v3 (vacaciones con fútbol y básquet).
+const V3_TARGET = {
+  school: { active: false }, exams: { active: false }, review: { active: false }, preseason: { active: false },
+  work: { active: false },
+  study: { freq: 'times', times: 2 },
+  run: { freq: 'days', days: [1, 6] },
+  bjj: { freq: 'days', days: [3, 4, 5] },
+  calisthenics: { freq: 'days', days: [2, 6] },
+  venture: { freq: 'days', days: [1, 2, 4] },
+  football: { freq: 'days', days: [2, 3, 4, 5], active: true },
+  basketball: { freq: 'days', days: [1, 3, 5], active: true },
+};
+const NEW_V3 = {
+  football: { id: 'h-fut', name: 'Fútbol', cat: 'deporte' },
+  basketball: { id: 'h-bas', name: 'Básquet', cat: 'deporte' },
+  work: { id: 'h-work', name: 'Ir al trabajo (pasantía)', cat: 'trabajo', freq: 'days', days: [1, 2, 3, 4, 5] },
+};
+const DN = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+const freqTxt = (h) => (h.freq === 'daily' ? 'todos los días' : h.freq === 'times' ? `${h.times} veces por semana` : [1, 2, 3, 4, 5, 6, 0].filter((d) => h.days.includes(d)).map((d) => DN[d]).join(', '));
+
+/** Ajusta los hábitos a la rutina v3 y describe cada cambio. Devuelve { habits, changes }. */
+export function migrateHabits(habits) {
   const out = structuredClone(habits);
   const changes = [];
-  const byLink = (l) => out.filter((h) => h.link === l);
-  for (const h of [...byLink('school'), ...byLink('exams'), ...byLink('review')]) {
-    if (h.active) { h.active = false; changes.push(`Pausar “${h.name}” (vacaciones)`); }
+  for (const [link, tgt] of Object.entries(V3_TARGET)) {
+    let list = out.filter((h) => h.link === link);
+    if (!list.length && NEW_V3[link]) {
+      const h = { freq: 'days', days: [], times: 3, link, active: tgt.active ?? false, ...NEW_V3[link] };
+      Object.assign(h, tgt); out.push(h);
+      changes.push(h.active ? `Nuevo hábito: “${h.name}” (${freqTxt(h)})` : `Nuevo hábito en pausa: “${h.name}” (lo activás en enero)`);
+      continue;
+    }
+    for (const h of list) {
+      const before = { ...h, days: [...(h.days || [])] };
+      Object.assign(h, tgt, tgt.days ? { days: [...tgt.days] } : {});
+      if (before.active && h.active === false) changes.push(`Pausar “${h.name}”`);
+      else if (!before.active && h.active) changes.push(`Activar “${h.name}” (${freqTxt(h)})`);
+      else if (h.active && freqTxt(before) !== freqTxt(h)) changes.push(`“${h.name}”: ${freqTxt(h)}`);
+    }
   }
-  for (const h of byLink('study')) if (h.freq !== 'times' || h.times !== 2) { h.freq = 'times'; h.times = 2; changes.push(`“${h.name}”: 2 veces por semana`); }
-  for (const h of byLink('run')) if (h.freq !== 'daily') { h.freq = 'daily'; changes.push(`“${h.name}”: todos los días`); }
-  for (const h of byLink('calisthenics')) if (h.freq !== 'days' || h.days.join() !== '2,4,6') { h.freq = 'days'; h.days = [2, 4, 6]; changes.push(`“${h.name}”: martes, jueves y sábado`); }
-  for (const h of byLink('bjj')) if (h.freq !== 'days' || h.days.join() !== '1,3,5') { h.freq = 'days'; h.days = [1, 3, 5]; changes.push(`“${h.name}”: lunes, miércoles y viernes`); }
-  for (const h of byLink('venture')) if (h.freq !== 'days' || h.days.join() !== '6') { h.freq = 'days'; h.days = [6]; changes.push(`“${h.name}”: sábados`); }
-  if (!byLink('work').length) { out.unshift({ id: 'h-work', name: 'Ir al trabajo', cat: 'trabajo', freq: 'days', days: [1, 2, 3, 4, 5], times: 3, link: 'work', active: true }); changes.push('Nuevo hábito: “Ir al trabajo” (L–V)'); }
-  if (!byLink('preseason').length) { out.push({ id: 'h-pre', name: 'Pretemporada', cat: 'deporte', freq: 'times', days: [], times: 3, link: 'preseason', active: false }); changes.push('Nuevo hábito: “Pretemporada” (se activa al cargar los días)'); }
   return { habits: out, changes };
 }
+export const habitsForV2 = migrateHabits;
 
 // ---------------------------------------------------------------------------
 // Progresión gradual hacia 5 km (3 sesiones por semana, ritmo conversacional)
 // Cada sesión: 5 min caminando de entrada en calor + bloque + 5 min de vuelta a la calma.
 // ---------------------------------------------------------------------------
 const W = (week, run, walk, reps, label) => ({ week, run, walk, reps, label });
+// Fase 2: semanas con sesiones distintas (calidad / rodaje suave).
+const reps = (n, a, b) => Array.from({ length: n }, (_, i) => (i < n - 1 ? [a, b] : [a])).flat();
+const Q = (label, segs) => ({ kind: 'Calidad', label, segs });
+const E = (min, extra = '', tail = []) => ({ kind: 'Suave', label: `Rodaje ${min}′ ${extra || 'a ritmo de charla'}`.trim(), segs: [['run', (min * 60) - tail.reduce((a, [, s]) => a + s, 0), 'Rodaje suave, ritmo de charla'], ...tail] });
+const P = (week, sessions) => ({ week, sessions, phase: 2, label: sessions.map((s) => `${s.kind}: ${s.label}`).join(' · ') });
 export const RUN_PLAN = [
   W(1, 60, 120, 8, '8 × (1′ trote + 2′ caminata)'),
   W(2, 90, 120, 6, '6 × (1′30″ trote + 2′ caminata)'),
@@ -546,11 +596,39 @@ export const RUN_PLAN = [
   W(10, 1200, 0, 1, '20′ de trote continuo'),
   W(11, 1500, 0, 1, '25′ de trote continuo'),
   W(12, 1800, 0, 1, '30′ continuos o 5 km a ritmo cómodo'),
+  // Fase 2 · 5K más rápido: 2 sesiones por semana (1.ª calidad con piernas frescas, 2.ª rodaje suave).
+  // Volumen bajo a propósito: el fútbol y el básquet ya aportan muchos sprints.
+  P(13, [Q('Rodaje 15′ + 6 × 20″ rápidos', [['run', 600, 'Rodaje suave'], ...reps(6, ['fast', 20, 'Rápido, suelto'], ['run', 100, 'Trote suave'])]), E(30)]),
+  P(14, [Q('5 × 2′ a ritmo 5K, 2′ trote', reps(5, ['fast', 120, 'Ritmo 5K'], ['run', 120, 'Trote suave'])), E(30)]),
+  P(15, [Q('3 × 5′ a ritmo 5K, 2′ trote', reps(3, ['fast', 300, 'Ritmo 5K'], ['run', 120, 'Trote suave'])), E(35)]),
+  P(16, [Q('Test 5K: anotá tu tiempo', [['fast', 2400, '5 km parejo · al llegar tocá Siguiente']]), E(25, 'regenerativo')]),
+  P(17, [Q('2 × 8′ a ritmo 5K, 3′ trote', reps(2, ['fast', 480, 'Ritmo 5K'], ['run', 180, 'Trote suave'])), E(35, 'con 4 progresivos', [['fast', 20, 'Progresivo'], ['run', 60, 'Trote suave'], ['fast', 20, 'Progresivo'], ['run', 60, 'Trote suave'], ['fast', 20, 'Progresivo'], ['run', 60, 'Trote suave'], ['fast', 20, 'Progresivo']])]),
+  P(18, [Q('Test 5K final: compará con la semana 16', [['fast', 2400, '5 km parejo · al llegar tocá Siguiente']]), E(30)]),
 ];
-export const RUN_SESSIONS_PER_WEEK = 3;
+export const RUN_PHASE1_WEEKS = 12;
+export const RUN_SESSIONS_PER_WEEK = 3; // por defecto; la rutina v3 usa 2 (settings.run.perWeek)
+export const runPhase = (week) => (week > RUN_PHASE1_WEEKS ? 2 : 1);
+export const runPhaseLabel = (week) => (week > RUN_PHASE1_WEEKS ? 'Fase 2 · 5K más rápido' : 'Fase 1 · Llegar a 5K');
 
-export function runIntervals(week) {
+/** Etiqueta de la sesión que toca (en la fase 2 alterna calidad / rodaje). */
+export function runSessionLabel(week, session = 0) {
   const w = RUN_PLAN[Math.min(Math.max(week, 1), RUN_PLAN.length) - 1];
+  if (!w.sessions) return w.label;
+  const s = w.sessions[session % w.sessions.length];
+  return `${s.kind}: ${s.label}`;
+}
+
+export function runIntervals(week, session = 0) {
+  const w = RUN_PLAN[Math.min(Math.max(week, 1), RUN_PLAN.length) - 1];
+  if (w.sessions) {
+    const s = w.sessions[session % w.sessions.length];
+    return [
+      { t: 'walk', s: 300, label: 'Entrada en calor caminando' },
+      ...(s.kind === 'Calidad' ? [{ t: 'run', s: 300, label: 'Trote suave para entrar en calor' }] : []),
+      ...s.segs.map(([t, sec, label]) => ({ t, s: sec, label })),
+      { t: 'walk', s: 300, label: 'Vuelta a la calma' },
+    ];
+  }
   const out = [{ t: 'walk', s: 300, label: 'Entrada en calor' }];
   for (let i = 0; i < w.reps; i++) {
     out.push({ t: 'run', s: w.run, label: `Trote ${i + 1}/${w.reps}` });
@@ -564,26 +642,27 @@ export function runIntervals(week) {
 // Comidas: franjas y sugerencias prácticas (sin restricciones)
 // ---------------------------------------------------------------------------
 export const MEAL_SLOTS = [
-  { id: 'desayuno', name: 'Desayuno', time: '07:10' },
-  { id: 'media', name: 'Media mañana', time: '10:00' },
-  { id: 'almuerzo', name: 'Almuerzo', time: '12:00' },
-  { id: 'merienda', name: 'Merienda', time: '16:15' },
+  { id: 'desayuno', name: 'Desayuno', time: '07:00' },
+  { id: 'media', name: 'Media mañana', time: '10:10' },
+  { id: 'almuerzo', name: 'Almuerzo', time: '12:15' },
+  { id: 'merienda', name: 'Merienda', time: '14:30' },
   { id: 'cena', name: 'Cena', time: '19:00' },
 ];
 
 export const MEAL_IDEAS = {
   desayuno: ['Huevos revueltos, pan y una fruta', 'Avena con leche, banana y maní', 'Tostadas con queso, yogur y fruta', 'Cocido con leche y pan con queso', 'Licuado de leche, banana y avena'],
-  media: ['Fruta y yogur', 'Sándwich de queso y tomate', 'Banana y un puñado de maní', 'Chipa y una fruta', 'Galletitas de avena y leche'],
+  media: ['Entre fútbol y BJJ: banana y jugo o bebida deportiva', 'Fruta y yogur', 'Sándwich de queso y tomate', 'Banana y un puñado de maní', 'Chipa y una fruta'],
   almuerzo: ['Arroz, pollo y ensalada', 'Tallarines con carne y verduras', 'Guiso de lentejas o porotos con arroz', 'Mandioca, carne y ensalada', 'Milanesa al horno, puré y ensalada'],
   merienda: ['Leche o cocido con pan y queso', 'Licuado de banana', 'Yogur con cereales y fruta', 'Tostado de jamón y queso', 'Fruta y frutos secos'],
   cena: ['Tortilla de verduras con arroz', 'Pollo o pescado con papas y verduras', 'Wrap de carne con verduras', 'Fideos con pollo', 'Bife con arroz y ensalada'],
 };
 
 export const NUTRITION_TIPS = [
-  'Comé suficiente: estás creciendo, trabajás y entrenás todos los días. Quedarte corto baja el rendimiento y la recuperación.',
-  'Antes de correr a las 6, algo rápido si te cae bien (banana, pan, un vaso de leche) y el desayuno completo después.',
-  'Después de BJJ, calistenia o pretemporada sumá proteína (huevo, carne, pollo, leche, porotos) y carbohidrato (arroz, mandioca, pan, fruta).',
-  'Llevá agua y una colación al trabajo; tomá más los días de calor y de entrenamiento.',
+  'Comé suficiente: estás creciendo y entrenás más de 15 horas por semana. Quedarte corto baja el rendimiento y la recuperación, y aumenta el riesgo de lesión.',
+  'Desayuná al menos una hora antes del fútbol: pan, avena, banana, leche o huevo.',
+  'Entre el fútbol y el BJJ tenés 20 minutos: algo rápido y fácil de digerir (banana, jugo, bebida deportiva) y agua.',
+  'Una a dos horas antes del básquet, merienda con carbohidratos (pan, fruta, leche). Después, proteína y carbohidrato en la cena.',
+  'Con el calor de diciembre, llevá agua a cada entrenamiento y tomá aunque no tengas sed.',
   'Estas son ideas generales, no un plan médico. Para un plan personalizado, consultá con un nutricionista.',
 ];
 
@@ -597,7 +676,7 @@ export const DEFAULT_REMINDERS = {
     work: { label: 'Trabajo', on: false },
     school: { label: 'Colegio', on: false },
     study: { label: 'Estudio y repaso', on: true },
-    training: { label: 'Entrenamientos (running, calistenia, BJJ, pretemporada)', on: true },
+    training: { label: 'Entrenamientos (fútbol, básquet, BJJ, running, calistenia)', on: true },
     venture: { label: 'Emprendimiento', on: true },
     prep: { label: 'Preparar el día siguiente', on: true },
     sleep: { label: 'Hora de dormir', on: true },
@@ -613,6 +692,6 @@ export const DEFAULT_REMINDERS = {
 
 export const KIND_TO_GROUP = {
   wake: 'wake', work: 'work', school: 'school', study: 'study', review: 'study', exams: 'study',
-  run: 'training', walk: 'training', calisthenics: 'training', bjj: 'training', preseason: 'training', mobility: 'training',
+  run: 'training', walk: 'training', calisthenics: 'training', bjj: 'training', football: 'training', basketball: 'training', preseason: 'training', mobility: 'training',
   venture: 'venture', prep: 'prep', goals: 'prep', sleep: 'sleep', disconnect: 'sleep',
 };

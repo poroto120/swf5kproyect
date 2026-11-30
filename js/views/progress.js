@@ -162,6 +162,30 @@ async function renderRecovery(el) {
 }
 
 // ---------------------------------------------------------------------------
+/** Mapa de constancia: 12 semanas, un cuadrado por día. Cuenta bloques completados y entrenamientos. */
+async function heatmap(date) {
+  const start = addDays(mondayOf(date), -7 * 11);
+  const [days, works] = await Promise.all([db.range('days', start, date), db.range('workouts', start, date, 'date')]);
+  const score = {};
+  for (const d of days) score[d.date] = Object.values(d.statuses || {}).filter((x) => x.s === 'done' || x.s === 'modified').length + Object.values(d.habits || {}).filter(Boolean).length * 0.5;
+  for (const w of works) if (w.attended !== false && !w.demo) score[w.date] = (score[w.date] || 0) + 1;
+  const lvl = (v) => (!v ? 0 : v < 2 ? 1 : v < 4 ? 2 : v < 6 ? 3 : 4);
+  const cols = Array.from({ length: 12 }, (_, i) => Array.from({ length: 7 }, (_, j) => addDays(start, i * 7 + j)));
+  const active = Object.entries(score).filter(([d, v]) => v > 0 && d <= date).length;
+  let streak = 0;
+  for (let d = score[date] ? date : addDays(date, -1); score[d] > 0; d = addDays(d, -1)) streak++;
+  return `<section class="section"><div class="section-head"><h2 class="eyebrow">Mapa de constancia · 12 semanas</h2></div>
+    <div class="card">
+      <div class="heat-wrap"><div class="heat-days">${['L', '', 'X', '', 'V', '', 'D'].map((x) => `<span>${x}</span>`).join('')}</div>
+        <div class="heat">${cols.map((c, i) => `<div class="heat-col" style="--d:${i * 30}">${c.map((d) => `<i class="h${d > date ? 'x' : lvl(score[d])}${d === date ? ' now' : ''}" title="${fmtShort(d)}"></i>`).join('')}</div>`).join('')}</div></div>
+      <div class="row between" style="margin-top:10px"><div class="xs faint">${fmtShort(start)} → hoy</div><div class="heat-legend xs faint">Menos ${[0, 1, 2, 3, 4].map((k) => `<i class="h${k}"></i>`).join('')} Más</div></div>
+      <div class="grid2" style="margin-top:12px">
+        <div class="mini-stat"><b class="num">${countNum(active, 'hm-a')}</b><span>días activos</span></div>
+        <div class="mini-stat"><b class="num">${countNum(streak, 'hm-s')}</b><span>${streak === 1 ? 'día de racha' : 'días de racha'}</span></div>
+      </div>
+    </div></section>`;
+}
+
 async function renderWeek(el) {
   const date = today();
   const monday = mondayOf(date);
@@ -191,13 +215,14 @@ async function renderWeek(el) {
     <section class="section"><div class="section-head"><h2 class="eyebrow">Esta semana vs. la anterior</h2></div>
       <div class="card">${compareRows(rows)}</div>
     </section>
+    ${await heatmap(date)}
     <section class="section"><div class="section-head"><h2 class="eyebrow">Informes anteriores</h2></div>
       <div class="list">${checkins.map((c) => `<a class="li" href="#/informe/${c.week}"><span class="ico">${icon('cal')}</span><div class="grow"><div class="title">Semana del ${esc(fmtShort(c.monday || date))}</div><div class="sub">${c.report?.metrics?.progressAvg != null ? `Cumplimiento ${Math.round(c.report.metrics.progressAvg)}%` : ''}${c.weight ? ` · ${fmtKg(c.weight)} kg` : ''}${c.demo ? ' · demo' : ''}</div></div>${icon('chev', 'chev')}</a>`).join('') || '<div class="empty">Tu primer informe aparece después del primer control semanal.</div>'}</div>
     </section>`;
 }
 
 // ---------------------------------------------------------------------------
-const LOAD_COLORS = { run: 'var(--accent)', bjj: 'var(--c-sport)', calisthenics: 'var(--c-acad)', preseason: 'var(--c-venture)', walk: 'var(--c-personal)', mobility: 'var(--c-free)' };
+const LOAD_COLORS = { football: 'var(--c-venture)', basketball: 'var(--c-sport)', run: 'var(--accent)', bjj: 'var(--c-acad)', calisthenics: 'var(--c-personal)', preseason: 'var(--c-venture)', walk: 'color-mix(in srgb, var(--accent) 45%, var(--track))', mobility: 'var(--c-free)' };
 async function renderLoad(el) {
   const date = today();
   const st = await loadStatus(date);

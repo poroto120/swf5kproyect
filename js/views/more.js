@@ -4,12 +4,12 @@ import { settings, updateSettings, saveRecovery, getConfig } from '../store.js';
 import { exportICS, notifPermission, requestNotif, remindersForWeekday, startInAppReminders } from '../reminders.js';
 import { parseHealthText, FIELDS, SHORTCUT_TEMPLATE, SAMPLE } from '../health.js';
 import { exportBackup, importBackup, validateBackup, summarize, wipeAll, storageInfo, requestPersist, loadDemo, removeDemo } from '../backup.js';
-import { MEAL_SLOTS } from '../seed.js';
+import { MEAL_SLOTS, RUN_PLAN } from '../seed.js';
 import { today, esc, fmtShort, fmtLong, isStandalone, isIOS, WEEK_ORDER, DAYS_S, parseDec, addDays } from '../util.js';
 import { icon, bind, sheet, toast, topbarSm, confirmDialog, LOGO } from '../ui.js';
 import { bus } from '../bus.js';
 
-export const VERSION = '2.0.0';
+export const VERSION = '3.0.0';
 
 // ---------------------------------------------------------------------------
 export async function renderMenu(el) {
@@ -19,8 +19,10 @@ export async function renderMenu(el) {
     <div class="list">
       ${item('#/comida', 'food', 'Alimentación', 'Calorías, proteína, comidas e hidratación')}
       ${item('#/habitos', 'habit', 'Hábitos', 'Academia, deportes, emprendimiento y personal')}
+      ${item('#/semana', 'layers', 'Mi semana', 'Agenda visual y horas de deporte')}
       ${item('#/plan', 'cal', 'Plan semanal', 'Editá tus horarios y actividades')}
-      ${item('#/entrenar/pretemporada', 'ball', 'Pretemporada', 'Días y horario de fútbol')}
+      ${item('#/entrenar/deporte/football', 'ball', 'Fútbol', 'Sesiones, partidos, goles y asistencias')}
+      ${item('#/entrenar/deporte/basketball', 'hoop', 'Básquet', 'Sesiones, puntos, rebotes y asistencias')}
       ${item('#/novedades', 'sparkle', 'Novedades y ajustes', 'Cambios propuestos según tu historial')}
     </div>
     <div class="list" style="margin-top:12px">
@@ -306,7 +308,7 @@ export async function renderSettings(el) {
     </section>
     <section class="section"><div class="section-head"><h2 class="eyebrow">Running</h2></div>
       <div class="card row between"><div><div style="font-weight:600">Semana del plan 5K</div><div class="xs muted">Cambiala si ya venías corriendo</div></div>
-        <select class="input" data-runweek style="width:110px">${Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}" ${s.run.week === i + 1 ? 'selected' : ''}>Semana ${i + 1}</option>`).join('')}</select></div>
+        <select class="input" data-runweek style="width:110px">${Array.from({ length: RUN_PLAN.length }, (_, i) => `<option value="${i + 1}" ${s.run.week === i + 1 ? 'selected' : ''}>Semana ${i + 1}</option>`).join('')}</select></div>
     </section>
     <p class="xs faint" style="margin:18px 4px">Privacidad: no hay cuentas, servidores ni seguimiento. Todo queda en este dispositivo; solo sale si exportás una copia.</p>`;
 

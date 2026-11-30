@@ -42,9 +42,10 @@ export async function render(el) {
     </section>
     ${changes.length ? `<section class="section"><div class="section-head"><h2 class="eyebrow">Cambios aprobados</h2></div>
       <div class="list">${changes.map((c) => `<div class="li"><div class="grow"><div class="title" style="font-size:14.5px">${esc(c.title)}</div><div class="sub">${esc(fmtShort(c.date))}${c.detail ? ' · ' + esc(c.detail) : ''}</div></div></div>`).join('')}</div></section>` : ''}
-    ${pv < 2 ? `<a class="banner glow" href="#/novedades" style="margin-top:20px"><span class="bi">${icon('sparkle')}</span><div class="grow"><b>Rutina nueva v2</b><p>Trabajo, running diario, BJJ y calistenia. Revisala y aplicala.</p></div>${icon('chev', 'chev')}</a>` : ''}
-    ${pv >= 2 && archive?.plan ? `<button class="btn ghost block" data-act="restore" style="margin-top:20px">Volver a la rutina anterior (${esc(fmtShort(archive.date))})</button>` : ''}
-    <button class="btn ghost block" data-act="reset" style="margin-top:10px">Restaurar la rutina v2 original</button>
+    ${pv < 3 ? `<a class="banner glow" href="#/novedades" style="margin-top:20px"><span class="bi">${icon('sparkle')}</span><div class="grow"><b>Rutina nueva v3</b><p>Fútbol, básquet, BJJ a la mañana y running 2 veces por semana.</p></div>${icon('chev', 'chev')}</a>` : ''}
+    <a class="btn block" href="#/semana" style="margin-top:14px">${icon('cal')} Ver mi semana completa</a>
+    ${archive?.plan ? `<button class="btn ghost block" data-act="restore" style="margin-top:10px">Volver a la rutina anterior (guardada el ${esc(fmtShort(archive.date))})</button>` : ''}
+    <button class="btn ghost block" data-act="reset" style="margin-top:10px">Restaurar la rutina v3 original</button>
     <p class="xs faint" style="margin:12px 4px">Las actividades que “cuentan” suman al progreso del día. Las opcionales suman solo si las hacés: no restan.</p>`;
 
   bind(el, {
@@ -72,12 +73,12 @@ export async function render(el) {
       },
     }),
     restore: async () => {
-      if (!(await confirmDialog('Rutina anterior', 'Vuelve el plan que tenías antes de la v2. Tu historial no cambia.', { ok: 'Volver' }))) return;
+      if (!(await confirmDialog('Rutina anterior', 'Vuelve el plan que tenías antes de aplicar la última rutina (por ejemplo, la del trabajo para enero). Tu historial no cambia.', { ok: 'Volver' }))) return;
       await restoreArchivedPlan(); toast('Volviste a la rutina anterior'); bus.refresh();
     },
     reset: async () => {
-      if (!(await confirmDialog('Restaurar plan', 'Vuelve a la rutina v2 original en todos los días (sin tus ediciones). Tu historial no se borra.', { ok: 'Restaurar', danger: true }))) return;
-      await resetConfig('plan'); await setConfig('meta', { ...(await getConfig('meta')), planVersion: 2 }); await logChange('Plan restaurado a la rutina v2 original'); toast('Plan restaurado'); bus.refresh();
+      if (!(await confirmDialog('Restaurar plan', 'Vuelve a la rutina v3 original en todos los días (sin tus ediciones). Tu historial no se borra.', { ok: 'Restaurar', danger: true }))) return;
+      await resetConfig('plan'); await setConfig('meta', { ...(await getConfig('meta')), planVersion: 3 }); await logChange('Plan restaurado a la rutina v3 original'); toast('Plan restaurado'); bus.refresh();
     },
   });
 }

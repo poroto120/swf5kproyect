@@ -48,6 +48,8 @@ export async function weekMetrics(monday) {
   const bjjBlocks = dates.reduce((n, d) => n + [...(ctx[d]?.kinds || [])].filter((k) => k === 'bjj').length, 0);
   const pre = works.filter((w) => w.type === 'preseason' && w.attended !== false);
   const preBlocks = dates.reduce((n, d) => n + [...(ctx[d]?.kinds || [])].filter((k) => k === 'preseason').length, 0);
+  const teamCount = (t) => Math.max(works.filter((w) => w.type === t && w.attended !== false).length, dates.reduce((n, d) => n + [...(ctx[d]?.kinds || [])].filter((k) => k === t).length, 0));
+  const football = teamCount('football'), basketball = teamCount('basketball');
   const [foods, loads] = await Promise.all([db.range('foodlog', monday, end, 'date'), dailyLoads(monday, end)]);
   const kcalDays = dates.map((d) => foods.filter((f) => f.date === d).reduce((a, f) => a + f.kcal * (f.qty || 1), 0)).filter((v) => v > 0);
   return {
@@ -59,8 +61,8 @@ export async function weekMetrics(monday) {
     mealsAvg: avg(dates.map((d) => meals.filter((m) => m.date === d && m.done).length)), waterAvg: avg(water),
     calis: calis.length, runs: runs.length, runKm: sum(runs.map((r) => r.distanceKm)), runFeelAvg: avg(runs.map((r) => r.feel)),
     bjj: Math.max(bjj.length, bjjBlocks), bjjRpeAvg: avg(bjj.map((b) => b.rpe)), bjjFatigueAvg: avg(bjj.map((b) => b.fatigue)),
-    trainings: calis.length + runs.length + Math.max(bjj.length, bjjBlocks) + Math.max(pre.length, preBlocks),
-    preseason: Math.max(pre.length, preBlocks), kcalAvg: avg(kcalDays), kcalDays: kcalDays.length,
+    trainings: calis.length + runs.length + Math.max(bjj.length, bjjBlocks) + Math.max(pre.length, preBlocks) + football + basketball,
+    preseason: Math.max(pre.length, preBlocks), football, basketball, kcalAvg: avg(kcalDays), kcalDays: kcalDays.length,
     load: Object.values(loads).reduce((a, v) => a + v.total, 0),
     calisRpeAvg: avg(calis.map((c) => c.rpe)),
     groups, habits: hc,
@@ -113,6 +115,8 @@ export async function buildReport(monday, checkin = null) {
   if (cur.mealsAvg >= 4) good.push('Registraste casi todas tus comidas: buena base para rendir.');
   if (cur.habits.pct >= 75) good.push(`Hábitos: ${cur.habits.pct}% de cumplimiento.`);
   if (cur.preseason >= 2) good.push(`${cur.preseason} sesiones de pretemporada.`);
+  if (cur.football >= 3) good.push(`${cur.football} entrenamientos de fútbol.`);
+  if (cur.basketball >= 2) good.push(`${cur.basketball} entrenamientos de básquet.`);
   const wk = pct(cur.groups.work);
   if (wk != null && wk >= 0.8) good.push(`Cumpliste con el trabajo: ${cur.groups.work.done} de ${cur.groups.work.planned} días.`);
 
@@ -164,7 +168,8 @@ export async function buildReport(monday, checkin = null) {
   }
   if (highFatigue) change.push('Mucha fatiga acumulada: bajar la carga unos días suele rendir más que forzar.');
   if (cur.sleepAvg != null && cur.sleepAvg < goal) change.push(`Adelantá la rutina de la noche: dormir ${s.goals.sleepMinH} h o más mejora energía, estudio y recuperación.`);
-  if (cur.runs > 4) change.push('Muchas salidas de running: mantené la mayoría suaves y dejá días sin correr.');
+  if (cur.runs > 3 && cur.football + cur.basketball >= 4) change.push('Más de 3 salidas de running además de fútbol y básquet: es mucho impacto para rodillas y tobillos. Con 2 por semana alcanza.');
+  else if (cur.runs > 4) change.push('Muchas salidas de running: mantené la mayoría suaves y dejá días sin correr.');
 
   // --- Prioridades
   if (highFatigue || (cur.sleepAvg != null && cur.sleepAvg < goal)) priorities.push('Recuperación y sueño');
@@ -177,7 +182,7 @@ export async function buildReport(monday, checkin = null) {
 
   // --- Propuestas (requieren aprobación)
   if (highFatigue && !isDeload(addDays(today(), 1))) {
-    proposals.push({ id: uid(), type: 'deload', title: 'Semana liviana de 7 días', detail: 'Oculta el running opcional, una serie menos en calistenia y BJJ a intensidad moderada. Vuelve sola a la normalidad.' });
+    proposals.push({ id: uid(), type: 'deload', title: 'Semana liviana de 7 días', detail: 'Oculta el running opcional, una serie menos en calistenia y BJJ, fútbol y básquet a intensidad moderada. Vuelve sola a la normalidad.' });
   }
   if ((ctxTags.includes('examenes') || checkin?.examsNext) && !isExamMode(addDays(today(), 6))) {
     proposals.push({ id: uid(), type: 'exam', title: 'Modo exámenes por 7 días', detail: 'Running y emprendimiento pasan a opcionales y el estudio queda marcado como prioridad.' });

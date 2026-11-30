@@ -1,14 +1,15 @@
-// TRAINING CENTER — calistenia (rutinas, creador, biblioteca), running (plan 5K), BJJ y pretemporada.
+// TRAINING CENTER — fútbol, básquet, BJJ, running (plan 5K) y calistenia (rutinas, creador, biblioteca).
 import * as db from '../db.js';
-import { getConfig, setConfig, runPlanStatus, advanceRunWeek, settings, isDeload, dayBlocks, savePreseason, getDay, habitContext } from '../store.js';
-import { EXERCISES, RUN_PLAN, runIntervals, SEED_ROUTINES, ROUTINE_ORDER, EX_GROUPS } from '../seed.js';
+import { getConfig, setConfig, runPlanStatus, advanceRunWeek, settings, isDeload, dayBlocks, savePreseason, getDay, habitContext, recoveryOn, plannedSport } from '../store.js';
+import { EXERCISES, RUN_PLAN, RUN_PHASE1_WEEKS, runIntervals, SEED_ROUTINES, ROUTINE_ORDER, EX_GROUPS, SPORTS } from '../seed.js';
 import { loadStatus } from '../load.js';
 import { figure } from '../figures.js';
 import { barChart, lineChart } from '../charts.js';
 import { today, esc, fmtShort, fmtClock, fmtPace, weekDates, mondayOf, addDays, fmtNum1, DAYS_S, DAYS_L, WEEK_ORDER, weekday, round1, uid } from '../util.js';
 import { icon, bind, sheet, toast, topbarSm, confirmDialog, countNum } from '../ui.js';
 import { bus } from '../bus.js';
-import { openRunForm, openBjjForm, openMobilityForm, openPreseasonForm } from '../quicklog.js';
+import { openRunForm, openBjjForm, openMobilityForm, openPreseasonForm, openSportForm } from '../quicklog.js';
+import { runAdvice, todayReadiness } from '../load.js';
 
 export const repsText = (it) => it.secs ? `${it.secs} s` : it.min === it.max ? `${it.max}` : `${it.min}–${it.max}`;
 const perSideTxt = (ex) => ex.perSide ? ' por lado' : '';
@@ -51,7 +52,8 @@ export async function render(el, params) {
   if (sub === 'biblioteca') return renderLibrary(el);
   if (sub === 'correr') return renderRun(el);
   if (sub === 'bjj') return renderBjj(el);
-  if (sub === 'pretemporada') return renderPreseason(el);
+  if (sub === 'pretemporada') return renderSport(el, 'football');
+  if (sub === 'deporte') return renderSport(el, params[1] || 'football');
   if (sub === 'historial') return renderHistory(el);
   return renderHub(el);
 }
@@ -62,11 +64,17 @@ async function renderHub(el) {
   const [routines, works, run, ld, { blocks }, dayRec, ctx] = await Promise.all([getConfig('routines'), db.all('workouts'), runPlanStatus(), loadStatus(date), dayBlocks(date), getDay(date), habitContext(week[0], week[6])]);
   // Días de la semana con esa actividad (registrada o marcada en el plan)
   const daysSet = (t) => week.filter((d) => ctx[d]?.kinds.has(t)).length;
-  const calis = daysSet('calisthenics'), runs = daysSet('run'), bjj = daysSet('bjj'), pre = daysSet('preseason');
+  const calis = daysSet('calisthenics'), runs = daysSet('run'), bjj = daysSet('bjj'), fut = daysSet('football'), bas = daysSet('basketball');
+  const plan = await getConfig('plan');
+  const planned = (k) => Object.values(plan).filter((d) => d.blocks.some((b) => b.kind === k && b.track && !b.optional)).length;
+  const [rec, sportToday] = await Promise.all([recoveryOn(date), plannedSport(date)]);
+  const { r: rd } = await todayReadiness(rec);
+  const runBlockToday = blocks.find((b) => b.kind === 'run' && b.track);
+  const advice = runAdvice({ runBlock: runBlockToday, sportMin: sportToday.teamMin, sportNames: sportToday.teamNames, rd, zone: ld.zone, runStatus: run });
+  const mini = (label, v, tot, key) => `<div class="stat mini"><div class="label">${label}</div><div class="value">${countNum(v, key)}<small>/${tot || '–'}</small></div><div class="bar"><i style="width:${tot ? Math.min(v / tot, 1) * 100 : 0}%"></i></div></div>`;
   const active = activeWorkout();
   const recent = works.slice().sort((a, b) => (b.date + (b.at || 0)).localeCompare(a.date + (a.at || 0))).slice(0, 5);
   const hist = works.filter((w) => w.type === 'calisthenics').sort((a, b) => (b.date + (b.at || 0)).localeCompare(a.date + (a.at || 0)));
-  const ps = settings().preseason;
   const deload = isDeload();
   const maxKm = Math.max(0, ...works.filter((w) => w.type === 'run').map((w) => w.distanceKm || 0));
   const todayTrain = blocks.filter((b) => ['run', 'walk', 'calisthenics', 'bjj', 'preseason', 'mobility'].includes(b.kind));
@@ -77,6 +85,7 @@ async function renderHub(el) {
     b.kind === 'run' || b.kind === 'walk' ? `<button class="btn sm" data-act="logRun">Registrar</button>` :
     b.kind === 'bjj' ? `<button class="btn sm" data-act="logBjj">Registrar</button>` :
     b.kind === 'preseason' ? `<button class="btn sm" data-act="logPre">Registrar</button>` :
+    (b.kind === 'football' || b.kind === 'basketball') ? `<button class="btn sm" data-act="logSport" data-sport="${b.kind}">Registrar</button>` :
     `<a class="btn sm" href="#/play/M">${icon('play')} Guiada</a>`;
 
   const rcard = (r) => {
@@ -98,12 +107,16 @@ async function renderHub(el) {
       <div class="eyebrow" style="margin-bottom:6px">Hoy</div>
       ${todayTrain.map((b) => `<div class="tt-row cat-${b.cat}"><span class="num muted">${b.tbd ? '—' : esc(b.start)}</span><span class="dot"></span><span class="grow">${esc(b.title)}${b.tbd ? ' <span class="pill warn">hora a confirmar</span>' : ''}</span>${actionFor(b)}</div>`).join('')}
     </section>` : ''}
-    <div class="grid4">
-      <div class="stat mini"><div class="label">Running</div><div class="value">${countNum(runs, 'wr')}<small>/7</small></div><div class="bar"><i style="width:${Math.min(runs / 7, 1) * 100}%"></i></div></div>
-      <div class="stat mini"><div class="label">Calistenia</div><div class="value">${countNum(calis, 'wc')}<small>/3</small></div><div class="bar"><i style="width:${Math.min(calis / 3, 1) * 100}%"></i></div></div>
-      <div class="stat mini"><div class="label">BJJ</div><div class="value">${countNum(bjj, 'wb')}<small>/3</small></div><div class="bar"><i style="width:${Math.min(bjj / 3, 1) * 100}%"></i></div></div>
-      <div class="stat mini"><div class="label">Pretemp.</div><div class="value">${countNum(pre, 'wp')}<small>/${ps.days.length || '–'}</small></div><div class="bar"><i style="width:${ps.days.length ? Math.min(pre / ps.days.length, 1) * 100 : 0}%"></i></div></div>
+    <div class="grid5">
+      ${mini('Fútbol', fut, planned('football'), 'wf')}${mini('Básquet', bas, planned('basketball'), 'wk')}${mini('BJJ', bjj, planned('bjj'), 'wb')}${mini('Running', runs, planned('run'), 'wr')}${mini('Calist.', calis, planned('calisthenics'), 'wc')}
     </div>
+
+    <section class="section"><div class="section-head"><h2 class="eyebrow">Deportes</h2></div>
+      <div class="grid3">
+        ${['football', 'basketball'].map((k) => `<a class="card sport-card" href="#/entrenar/deporte/${k}"><span class="qi" style="--cat:${SPORTS[k].color}">${icon(SPORTS[k].icon)}</span><div style="font-weight:700;margin-top:8px">${SPORTS[k].label}</div><div class="xs muted">${SPORTS[k].days}</div></a>`).join('')}
+        <a class="card sport-card" href="#/entrenar/bjj"><span class="qi" style="--cat:var(--c-acad)">${icon('bjj')}</span><div style="font-weight:700;margin-top:8px">BJJ</div><div class="xs muted">Mié · jue · vie · 10:30</div></a>
+      </div>
+    </section>
 
     <a class="card load-card zone-${ld.zone}" href="#/progreso/carga">
       <div class="row between"><div><div class="eyebrow">Carga de entrenamiento</div><div style="font-weight:700;font-size:17px;margin-top:2px">${esc(ld.label)}</div></div>
@@ -118,20 +131,14 @@ async function renderHub(el) {
 
     <section class="section"><div class="section-head"><h2 class="eyebrow">Running · Plan 5K</h2><a class="link" href="#/entrenar/correr">Plan completo</a></div>
       <div class="card">
-        <div class="row between"><div><div class="eyebrow">Semana ${run.week} de ${RUN_PLAN.length}${run.attempt > 1 ? ` · repetición ${run.attempt - 1}` : ''}</div><div style="font-weight:700;font-size:17px;margin-top:3px">${esc(run.plan.label)}</div></div>
+        <div class="row between"><div><div class="eyebrow">${esc(run.phaseLabel)} · semana ${run.week}${run.attempt > 1 ? ` · repetición ${run.attempt - 1}` : ''}</div><div style="font-weight:700;font-size:17px;margin-top:3px">${esc(run.finished ? run.plan.label : run.sessionLabel)}</div></div>
           <div class="num" style="font-size:22px;font-weight:750">${run.done}<small class="muted" style="font-size:14px">/${run.total}</small></div></div>
-        <div class="interval-list" style="margin:12px 0">${runIntervals(run.week).map((i) => `<i class="${i.t}" style="flex:${i.s}"></i>`).join('')}</div>
+        <div class="interval-list" style="margin:12px 0">${runIntervals(run.week, run.session).map((i) => `<i class="${i.t}" style="flex:${i.s}"></i>`).join('')}</div>
         ${run.finished ? `<p class="small muted" style="margin-bottom:10px">Completaste la semana. ¿Seguimos?</p>
           <div class="grid2"><button class="btn primary" data-act="runNext">${run.last ? 'Plan terminado' : `Pasar a semana ${run.week + 1}`}</button><button class="btn" data-act="runRepeat">Repetir semana</button></div>` :
           `<div class="row"><a class="btn primary grow" href="#/play-run">${icon('play')} Sesión guiada</a><button class="btn" data-act="logRun">Registrar</button></div>`}
-        <p class="xs faint" style="margin-top:10px">Martes, jueves y sábado: sesión del plan. Los demás días: trote suave a ritmo de charla (o caminata si estás cargado).</p>
-      </div>
-    </section>
-
-    <section class="section"><div class="section-head"><h2 class="eyebrow">BJJ y pretemporada</h2></div>
-      <div class="grid2">
-        <a class="card sport-card" href="#/entrenar/bjj"><span class="qi" style="--cat:var(--c-sport)">${icon('bjj')}</span><div style="font-weight:700;margin-top:8px">BJJ</div><div class="xs muted">L · M · V · 17:00</div><div class="xs faint" style="margin-top:4px">${bjj}/3 esta semana</div></a>
-        <a class="card sport-card" href="#/entrenar/pretemporada"><span class="qi" style="--cat:var(--c-venture)">${icon('ball')}</span><div style="font-weight:700;margin-top:8px">Pretemporada</div><div class="xs muted">${ps.configured && ps.days.length ? `${WEEK_ORDER.filter((d) => ps.days.includes(d)).map((d) => DAYS_L[d]).join(' · ')} · ${ps.tbd ? 'hora a confirmar' : esc(ps.start)}` : 'Cargá días y horario'}</div><div class="xs faint" style="margin-top:4px">Fútbol</div></a>
+        <div class="advice tone-${advice.tone}"><b>¿Corro hoy?</b> ${esc(advice.title)}. <span>${esc(advice.text)}</span></div>
+        <p class="xs faint" style="margin-top:10px">${run.phase === 2 ? 'Lunes: calidad (venís del domingo de descanso). Sábado: rodaje suave.' : 'Lunes y sábado: sesión del plan.'} Con fútbol y básquet ya sumás muchos kilómetros: el resto de la semana, running solo si la app lo sugiere.</p>
       </div>
     </section>
 
@@ -153,8 +160,9 @@ async function renderHub(el) {
     logRun: () => openRunForm(),
     logBjj: () => openBjjForm(),
     logPre: () => openPreseasonForm(),
+    logSport: (b) => openSportForm(b.dataset.sport),
     mobility: () => openMobilityForm(),
-    runNext: () => { if (run.last) { toast('¡Plan completo! Repetí la semana 12 o seguí registrando tus salidas.'); return; } advanceRunWeek(false); toast(`Semana ${run.week + 1} activada`); bus.refresh(); },
+    runNext: () => { if (run.last) { toast(`¡Plan completo! Repetí la semana ${RUN_PLAN.length} o seguí registrando tus salidas.`); return; } advanceRunWeek(false); toast(`Semana ${run.week + 1} activada`); bus.refresh(); },
     runRepeat: () => { advanceRunWeek(true); toast(`Repetís la semana ${run.week}`); bus.refresh(); },
     w: (b) => openWorkout(b.dataset.id),
   });
@@ -162,11 +170,12 @@ async function renderHub(el) {
 
 export function historyList(list, routines) {
   if (!list.length) return '<div class="list"><div class="empty">Todavía no registraste entrenamientos.</div></div>';
-  const ico = { calisthenics: 'dumbbell', run: 'run', walk: 'run', bjj: 'bjj', mobility: 'habit', preseason: 'ball' };
-  const title = (w) => w.type === 'calisthenics' ? (routines[w.routine]?.name || 'Calistenia') : w.type === 'run' ? 'Running' : w.type === 'walk' ? 'Caminata' : w.type === 'bjj' ? (w.attended === false ? 'BJJ (no asistió)' : 'BJJ') : w.type === 'preseason' ? `Pretemporada${w.sessionType ? ' · ' + w.sessionType : ''}${w.attended === false ? ' (no fue)' : ''}` : 'Movilidad';
+  const ico = { calisthenics: 'dumbbell', run: 'run', walk: 'run', bjj: 'bjj', mobility: 'habit', preseason: 'ball', football: 'ball', basketball: 'hoop' };
+  const statTxt = (w) => SPORTS[w.type] ? SPORTS[w.type].stats.filter(([k]) => w.stats?.[k]).map(([k, l]) => `${w.stats[k]} ${l.toLowerCase()}`).join(' · ') : '';
+  const title = (w) => w.type === 'calisthenics' ? (routines[w.routine]?.name || 'Calistenia') : w.type === 'run' ? 'Running' : w.type === 'walk' ? 'Caminata' : w.type === 'bjj' ? (w.attended === false ? 'BJJ (no asistió)' : 'BJJ') : w.type === 'preseason' ? `Fútbol (pretemporada)${w.sessionType ? ' · ' + w.sessionType : ''}${w.attended === false ? ' (no fue)' : ''}` : SPORTS[w.type] ? `${SPORTS[w.type].label}${w.sessionType ? ' · ' + w.sessionType : ''}${w.attended === false ? ' (no fue)' : ''}` : 'Movilidad';
   const sub = (w) => w.type === 'calisthenics' ? `${(w.sets || []).length} series · ${w.durationMin || '—'} min${w.rpe ? ` · esfuerzo ${w.rpe}/10` : ''}` :
     (w.type === 'run' || w.type === 'walk') ? [w.distanceKm ? `${fmtNum1(w.distanceKm)} km` : '', w.timeSec ? fmtClock(w.timeSec) : '', w.paceSec ? fmtPace(w.paceSec) : '', w.planWeek ? `plan S${w.planWeek}` : ''].filter(Boolean).join(' · ') :
-    (w.type === 'bjj' || w.type === 'preseason') ? [w.durationMin ? `${w.durationMin} min` : '', w.rpe ? `intensidad ${w.rpe}/10` : '', w.fatigue ? `fatiga ${w.fatigue}/5` : ''].filter(Boolean).join(' · ') : `${w.durationMin || '—'} min`;
+    (w.type === 'bjj' || w.type === 'preseason' || SPORTS[w.type]) ? [w.durationMin ? `${w.durationMin} min` : '', w.rpe ? `intensidad ${w.rpe}/10` : '', statTxt(w)].filter(Boolean).join(' · ') : `${w.durationMin || '—'} min`;
   return `<div class="list">${list.map((w) => `<button class="li" data-act="w" data-id="${w.id}"><span class="ico">${icon(ico[w.type] || 'dumbbell')}</span><div class="grow"><div class="title">${esc(title(w))}${w.demo ? ' <span class="src demo">Demo</span>' : ''}</div><div class="sub">${esc(fmtShort(w.date))} · ${esc(sub(w))}</div></div>${icon('chev', 'chev')}</button>`).join('')}</div>`;
 }
 
@@ -176,6 +185,7 @@ async function openWorkout(id) {
   if (w.type === 'run' || w.type === 'walk') return openRunForm({ existing: w });
   if (w.type === 'bjj') return openBjjForm({ existing: w });
   if (w.type === 'preseason') return openPreseasonForm({ existing: w });
+  if (SPORTS[w.type]) return openSportForm(w.type, { existing: w });
   const routines = await getConfig('routines');
   const byEx = {};
   for (const s of w.sets || []) (byEx[s.ex] = byEx[s.ex] || []).push(s);
@@ -388,6 +398,41 @@ async function renderPreseason(el) {
 }
 
 // ---------------------------------------------------------------------------
+async function renderSport(el, sport) {
+  const sp = SPORTS[sport] || SPORTS.football;
+  const date = today();
+  const all = (await db.all('workouts')).filter((w) => w.type === sport || (sport === 'football' && w.type === 'preseason')).sort((a, b) => a.date.localeCompare(b.date));
+  const att = all.filter((w) => w.attended !== false);
+  const weeks = Array.from({ length: 8 }, (_, i) => mondayOf(addDays(date, -7 * (7 - i))));
+  const plan = await getConfig('plan');
+  const perWeek = Object.values(plan).filter((d) => d.blocks.some((b) => b.kind === sport && b.track)).length;
+  const bars = weeks.map((m) => ({ label: `${Number(m.slice(8))}/${Number(m.slice(5, 7))}`, v: att.filter((w) => mondayOf(w.date) === m).length }));
+  const rpe = att.filter((w) => w.rpe).slice(-12).map((w) => ({ x: fmtShort(w.date), y: w.rpe }));
+  const totals = Object.fromEntries(sp.stats.map(([k]) => [k, att.reduce((a, w) => a + (w.stats?.[k] || 0), 0)]));
+  const minutes = att.reduce((a, w) => a + (w.durationMin || 0), 0);
+  const games = att.filter((w) => w.sessionType === 'Partido');
+  el.innerHTML = `${topbarSm(sp.label, '#/entrenar', `<button class="icon-btn" data-act="log" aria-label="Registrar">${icon('plus')}</button>`)}
+    <div class="stagger">
+    <div class="card hero-card">
+      <div class="row"><span class="qi big" style="--cat:${sp.color}">${icon(sp.icon)}</span><div class="grow"><div class="eyebrow">${esc(sp.days)}</div><div style="font-weight:750;font-size:19px">${att.length} ${att.length === 1 ? 'sesión' : 'sesiones'} registradas</div><div class="xs muted">${Math.round(minutes / 60)} h en total${games.length ? ` · ${games.length} ${games.length === 1 ? 'partido' : 'partidos'}` : ''}</div></div></div>
+      <div class="grid${sp.stats.length}" style="margin-top:12px">${sp.stats.map(([k, l]) => `<div class="stat mini"><div class="label">${l}</div><div class="value">${countNum(totals[k], 'st-' + k)}</div></div>`).join('')}</div>
+    </div>
+    <section class="section"><div class="section-head"><h2 class="eyebrow">Asistencia por semana</h2></div>
+      <div class="card">${barChart({ bars, goal: perWeek || undefined, showValues: true, max: perWeek || undefined, empty: 'Registrá tus sesiones para ver la asistencia.' })}<div class="legend"><span><i></i>Sesiones</span>${perWeek ? `<span><i class="soft"></i>En tu plan: ${perWeek}</span>` : ''}</div></div></section>
+    ${rpe.length > 1 ? `<section class="section"><div class="section-head"><h2 class="eyebrow">Intensidad percibida</h2></div><div class="card">${lineChart({ points: rpe, min: 0, max: 10 })}</div></section>` : ''}
+    <a class="card section" href="#/play/${sport === 'football' ? 'F' : 'M'}" style="display:flex;gap:12px;align-items:center;margin-top:12px"><span class="qi" style="--cat:var(--c-personal)">${icon(sport === 'football' ? 'dumbbell' : 'habit')}</span><div class="grow"><b>${sport === 'football' ? 'Prevención para fútbol' : 'Movilidad después del básquet'}</b><div class="xs muted">${sport === 'football' ? 'Tobillos, isquios y core: menos lesiones' : '10 minutos para soltar cadera, espalda y tobillos'}</div></div>${icon('chev', 'chev')}</a>
+    <section class="section"><div class="section-head"><h2 class="eyebrow">Sesiones</h2></div>${historyList(all.slice().reverse(), {})}</section>
+    <button class="btn primary block lg" data-act="log" style="margin-top:14px">${icon('plus')} Registrar ${sp.label.toLowerCase()}</button>
+    </div>`;
+  bind(el, { log: () => openSportForm(sport), w: (b) => openWorkout(b.dataset.id) });
+}
+
+/** Mejor 5K: salidas de 4,9 a 5,6 km, llevadas a 5 km. */
+export function best5k(works) {
+  const c = works.filter((w) => w.type === 'run' && w.timeSec && w.distanceKm >= 4.9 && w.distanceKm <= 5.6).map((w) => ({ sec: Math.round(w.timeSec * 5 / w.distanceKm), date: w.date }));
+  return c.length ? c.reduce((m, x) => (x.sec < m.sec ? x : m)) : null;
+}
+
 async function renderRun(el) {
   const run = await runPlanStatus();
   const works = (await db.all('workouts')).filter((w) => w.type === 'run' || w.type === 'walk').sort((a, b) => a.date.localeCompare(b.date));
@@ -396,19 +441,26 @@ async function renderRun(el) {
   const kmBars = weeks.map((m) => ({ label: `${Number(m.slice(8))}/${Number(m.slice(5, 7))}`, v: round1(works.filter((w) => mondayOf(w.date) === m).reduce((a, w) => a + (w.distanceKm || 0), 0)) }));
   const paces = works.filter((w) => w.type === 'run' && w.paceSec).slice(-12).map((w) => ({ x: fmtShort(w.date), y: w.paceSec / 60 }));
 
+  const b5 = best5k(works);
+  const tests = works.filter((w) => w.type === 'run' && w.planWeek > RUN_PHASE1_WEEKS && w.distanceKm >= 4.9 && w.timeSec).map((w) => ({ x: fmtShort(w.date), y: (w.timeSec * 5 / w.distanceKm) / 60 }));
   el.innerHTML = `${topbarSm('Plan 5K', '#/entrenar')}
     <div class="card tint">
-      <div class="eyebrow">Semana ${run.week} de ${RUN_PLAN.length}</div>
-      <div style="font-size:21px;font-weight:750;letter-spacing:-.02em;margin-top:4px">${esc(run.plan.label)}</div>
-      <p class="small muted" style="margin-top:4px">5′ caminando de entrada en calor + bloque + 5′ de vuelta a la calma · ${run.done} de ${run.total} sesiones hechas</p>
-      <div class="interval-list" style="margin:14px 0 6px">${runIntervals(run.week).map((i) => `<i class="${i.t}" style="flex:${i.s}"></i>`).join('')}</div>
-      <div class="legend"><span><i style="background:color-mix(in srgb,var(--accent) 35%,var(--track))"></i>Trote</span><span><i class="mute"></i>Caminata</span></div>
+      <div class="eyebrow">${esc(run.phaseLabel)} · semana ${run.week} de ${RUN_PLAN.length}</div>
+      <div style="font-size:21px;font-weight:750;letter-spacing:-.02em;margin-top:4px">${esc(run.finished ? run.plan.label : run.sessionLabel)}</div>
+      <p class="small muted" style="margin-top:4px">${run.phase === 2 ? 'Entrada en calor caminando y trotando + bloque + vuelta a la calma' : '5′ caminando de entrada en calor + bloque + 5′ de vuelta a la calma'} · ${run.done} de ${run.total} sesiones hechas</p>
+      <div class="interval-list" style="margin:14px 0 6px">${runIntervals(run.week, run.session).map((i) => `<i class="${i.t}" style="flex:${i.s}"></i>`).join('')}</div>
+      <div class="legend"><span><i style="background:color-mix(in srgb,var(--accent) 35%,var(--track))"></i>Trote</span>${run.phase === 2 ? '<span><i style="background:var(--accent)"></i>Rápido</span>' : ''}<span><i class="mute"></i>Caminata</span></div>
       ${run.finished ? `<div class="grid2" style="margin-top:14px"><button class="btn primary" data-act="next">${run.last ? 'Plan terminado' : `Semana ${run.week + 1}`}</button><button class="btn" data-act="repeat">Repetir</button></div>`
         : `<div class="row" style="margin-top:14px"><a class="btn primary grow" href="#/play-run">${icon('play')} Sesión guiada</a><button class="btn" data-act="log">Registrar</button></div>`}
     </div>
-    <div class="banner info section" style="margin-top:12px"><span class="bi">${icon('info')}</span><div class="grow"><b>Running todos los días</b><p>3 sesiones del plan por semana (martes, jueves y sábado). El resto, trote suave de 20–30 min a ritmo de charla. Si te duele algo o dormiste poco, caminá.</p></div></div>
+    ${b5 ? `<div class="grid2 section" style="margin-top:12px">
+      <div class="card stat"><div class="eyebrow">Mejor 5K</div><div class="num big-stat">${fmtClock(b5.sec)}</div><div class="xs faint">${fmtShort(b5.date)} · ${fmtPace(b5.sec / 5)}</div></div>
+      <div class="card stat"><div class="eyebrow">Próximo objetivo</div><div class="num big-stat">${fmtClock(Math.max(b5.sec - 120, 1200))}</div><div class="xs faint">2 minutos menos en 6 semanas</div></div></div>` : ''}
+    <div class="banner info section" style="margin-top:12px"><span class="bi">${icon('info')}</span><div class="grow"><b>Running 2 veces por semana</b><p>Lunes y sábado, los días sin fútbol. Con 4 entrenamientos de fútbol y 3 de básquet ya corrés muchísimo: más running sumaría impacto en rodillas y tobillos sin mejorar tu 5K. ${run.phase === 2 ? 'En la fase 2 la primera sesión de la semana es de calidad y la segunda, rodaje suave.' : ''} Cada semana del plan se completa con ${run.total} sesiones.</p></div></div>
+    ${tests.length > 1 ? `<section class="section"><div class="section-head"><h2 class="eyebrow">Tus tests de 5K (min)</h2></div><div class="card">${lineChart({ points: tests, yFmt: (v) => `${Math.floor(v)}:${String(Math.round((v % 1) * 60)).padStart(2, '0')}` })}</div></section>` : ''}
     <section class="section"><div class="section-head"><h2 class="eyebrow">Progresión completa</h2></div>
-      <div class="list">${RUN_PLAN.map((w) => `<div class="li ${w.week < run.week ? 'dim' : ''}"><span class="ico num" style="font-weight:700;${w.week === run.week ? 'background:var(--accent);color:var(--accent-ink)' : ''}">${w.week}</span><div class="grow"><div class="title" style="font-size:14.5px">${esc(w.label)}</div></div>${w.week < run.week ? icon('check', 'chev') : ''}</div>`).join('')}</div>
+      ${[1, 2].map((ph) => `<div class="eyebrow" style="margin:${ph === 1 ? 0 : 14}px 4px 8px">${ph === 1 ? 'Fase 1 · Llegar a 5K' : 'Fase 2 · 5K más rápido'}</div>
+      <div class="list">${RUN_PLAN.filter((w) => (w.week > RUN_PHASE1_WEEKS ? 2 : 1) === ph).map((w) => `<div class="li ${w.week < run.week ? 'dim' : ''}"><span class="ico num" style="font-weight:700;${w.week === run.week ? 'background:var(--accent);color:var(--accent-ink)' : ''}">${w.week}</span><div class="grow">${w.sessions ? w.sessions.map((x) => `<div class="title" style="font-size:14px"><span class="faint">${x.kind} ·</span> ${esc(x.label)}</div>`).join('') : `<div class="title" style="font-size:14.5px">${esc(w.label)}</div>`}</div>${w.week < run.week ? icon('check', 'chev') : ''}</div>`).join('')}</div>`).join('')}
     </section>
     <section class="section"><div class="section-head"><h2 class="eyebrow">Kilómetros por semana</h2></div><div class="card">${barChart({ bars: kmBars, showValues: true, empty: 'Registrá tus salidas para ver los km.' })}</div></section>
     ${paces.length > 1 ? `<section class="section"><div class="section-head"><h2 class="eyebrow">Ritmo (min/km)</h2></div><div class="card">${lineChart({ points: paces, yFmt: (v) => `${Math.floor(v)}:${String(Math.round((v % 1) * 60)).padStart(2, '0')}` })}<p class="xs faint" style="margin-top:6px">Más abajo = más rápido. El ritmo varía con el calor y el cansancio: mirá la tendencia.</p></div></section>` : ''}

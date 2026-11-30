@@ -20,6 +20,7 @@ const routes = {
   comida: { tab: 'mas', load: () => import('./views/nutrition.js').then((m) => m.render) },
   habitos: { tab: 'mas', load: () => import('./views/habits.js').then((m) => m.render) },
   plan: { tab: 'mas', load: () => import('./views/plan.js').then((m) => m.render) },
+  semana: { tab: 'mas', load: () => import('./views/week.js').then((m) => m.render) },
   recordatorios: { tab: 'mas', load: () => import('./views/more.js').then((m) => m.renderReminders) },
   salud: { tab: 'mas', load: () => import('./views/more.js').then((m) => m.renderHealth) },
   datos: { tab: 'mas', load: () => import('./views/more.js').then((m) => m.renderData) },
@@ -105,8 +106,8 @@ function onboarding() {
     try {
       if (kg) await db.put('weights', { id: `w-${d}`, date: d, kg, note: 'Peso inicial', measures: {}, source: 'manual', at: Date.now() });
       await Promise.all(['plan', 'routines', 'habits'].map(getConfig));
-      await setConfig('meta', { planVersion: 2 });
-      updateSettings((x) => { x.seenV2 = true; });
+      await setConfig('meta', { planVersion: 3 });
+      updateSettings((x) => { x.seenV2 = true; x.seenV3 = true; x.run.perWeek = 2; });
       navigator.storage?.persist?.().catch(() => {});
     } catch (err) { handleError(err); }
     document.body.classList.remove('no-nav');
@@ -153,8 +154,8 @@ async function boot() {
   });
   registerSW();
   if (!settings().onboarded) { onboarding(); return; }
-  // v2: mostrar novedades y la rutina nueva una vez (se aplica solo si la aprobás)
-  try { if ((await getConfig('meta')).planVersion < 2 && !settings().seenV2) location.hash = '#/novedades'; } catch {}
+  // Mostrar novedades y la rutina nueva una vez (se aplica solo si la aprobás)
+  try { if ((await getConfig('meta')).planVersion < 3 && !settings().seenV3) location.hash = '#/novedades'; } catch {}
   render();
   startInAppReminders();
 }

@@ -1,6 +1,6 @@
 // Lógica de dominio: configuración, plan del día, progreso, hábitos y recuperación.
 import * as db from './db.js';
-import { buildPlan, SEED_ROUTINES, SEED_HABITS, DEFAULT_REMINDERS, MEAL_SLOTS, RUN_PLAN, RUN_SESSIONS_PER_WEEK, PLAN_VERSION, habitsForV2 } from './seed.js';
+import { buildPlan, SEED_ROUTINES, SEED_HABITS, DEFAULT_REMINDERS, MEAL_SLOTS, RUN_PLAN, RUN_SESSIONS_PER_WEEK, PLAN_VERSION, migrateHabits, runSessionLabel, runPhase, runPhaseLabel } from './seed.js';
 import { energyReference, proteinReference } from './foods.js';
 import { today, weekday, addDays, mondayOf, weekDates, uid, avg, dateRange } from './util.js';
 
@@ -15,7 +15,7 @@ const DEFAULT_SETTINGS = {
   theme: 'auto',
   examUntil: null,
   deloadUntil: null,
-  run: { week: 1, attempt: 1 },
+  run: { week: 1, attempt: 1, perWeek: 3 },
   reminders: DEFAULT_REMINDERS,
   lastBackup: null,
   demo: false,
@@ -24,6 +24,8 @@ const DEFAULT_SETTINGS = {
   nutrition: { show: true, activity: 'active', customKcal: null },
   preseason: { configured: false, days: [], start: '', end: '', tbd: true, place: '' },
   seenV2: false,
+  seenV3: false,
+  internship: { start: '2027-01-15' },
 };
 
 const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
@@ -57,6 +59,7 @@ const CONFIG_DEFAULTS = {
   meta: () => ({ planVersion: 1 }),
   myfoods: () => [],
   planArchive: () => null,
+  planHistory: () => [], // planes anteriores: [{ until: 'AAAA-MM-DD', plan }] para leer bien los días pasados
 };
 const cache = {};
 export async function getConfig(key) {
@@ -101,8 +104,21 @@ export const isExamMode = (date = today()) => { const u = settings().examUntil; 
 export const isDeload = (date = today()) => { const u = settings().deloadUntil; return !!u && date <= u; };
 
 /** Bloques del día con los modos (exámenes / semana liviana) aplicados. */
+/** Plan vigente en una fecha: el actual o, para días anteriores a un cambio de rutina, el que regía entonces. */
+export async function planOn(date) {
+  const hist = await getConfig('planHistory');
+  const old = (hist || []).slice().sort((a, b) => a.until.localeCompare(b.until)).find((h) => date < h.until);
+  return old?.plan || getConfig('plan');
+}
+async function pushPlanHistory(plan) {
+  let h = (await getConfig('planHistory')) || [];
+  if (!h.length) { const a = await getConfig('planArchive'); if (a?.plan && a.date && a.date < today()) h = [{ until: a.date, plan: a.plan }]; }
+  if (!h.some((x) => x.until === today())) h.push({ until: today(), plan });
+  await setConfig('planHistory', h.slice(-8));
+}
+
 export async function dayBlocks(date) {
-  const plan = await getConfig('plan');
+  const plan = await planOn(date);
   const day = plan[weekday(date)] || { blocks: [] };
   const exam = isExamMode(date), deload = isDeload(date);
   const blocks = day.blocks.map((b) => {
@@ -114,7 +130,7 @@ export async function dayBlocks(date) {
     if (deload) {
       if (['run', 'walk'].includes(x.kind) && x.optional) { x.hiddenByMode = true; }
       if (x.kind === 'calisthenics') x.modeNote = 'Semana liviana: una serie menos';
-      if (x.kind === 'bjj') x.modeNote = 'Semana liviana: intensidad moderada';
+      if (['bjj', 'football', 'basketball'].includes(x.kind)) x.modeNote = 'Semana liviana: intensidad moderada';
     }
     return x;
   }).filter((b) => !b.hiddenByMode);
@@ -183,7 +199,7 @@ export async function habitContext(from, to) {
   }
   for (const r of recs) if (ctx[r.date]) ctx[r.date].sleepMin = r.sleepMin ?? null;
   for (const w of works) if (ctx[w.date]) {
-    const k = { calisthenics: 'calisthenics', run: 'run', bjj: 'bjj', walk: 'walk', mobility: 'mobility', preseason: 'preseason' }[w.type];
+    const k = { calisthenics: 'calisthenics', run: 'run', bjj: 'bjj', walk: 'walk', mobility: 'mobility', preseason: 'football', football: 'football', basketball: 'basketball' }[w.type];
     if (k && w.attended !== false) ctx[w.date].kinds.add(k);
   }
   return ctx;
@@ -296,7 +312,10 @@ export async function runPlanStatus() {
   const s = settings();
   const week = Math.min(Math.max(s.run.week, 1), RUN_PLAN.length);
   const works = (await db.all('workouts')).filter((w) => w.type === 'run' && w.planWeek === week && (w.planAttempt || 1) === (s.run.attempt || 1));
-  return { week, attempt: s.run.attempt || 1, plan: RUN_PLAN[week - 1], done: works.length, total: RUN_SESSIONS_PER_WEEK, sessions: works, finished: works.length >= RUN_SESSIONS_PER_WEEK, last: week === RUN_PLAN.length };
+  const total = s.run.perWeek || RUN_SESSIONS_PER_WEEK;
+  const session = Math.min(works.length, total - 1);
+  return { week, attempt: s.run.attempt || 1, plan: RUN_PLAN[week - 1], done: works.length, total, sessions: works, finished: works.length >= total, last: week === RUN_PLAN.length,
+    session, sessionLabel: runSessionLabel(week, session), phase: runPhase(week), phaseLabel: runPhaseLabel(week) };
 }
 export function advanceRunWeek(repeat = false) {
   updateSettings((s) => {
@@ -329,35 +348,38 @@ export function weightReading(weeks) {
 export const MEAL_SLOT_IDS = MEAL_SLOTS.map((m) => m.id);
 
 // ---------------------------------------------------------------------------
-// v2: rutina nueva (se aplica solo con aprobación)
+// Rutina nueva de la app (se aplica solo con aprobación)
 // ---------------------------------------------------------------------------
 export async function planVersion() { return (await getConfig('meta')).planVersion || 1; }
 
-export async function previewPlanV2() {
+export async function previewPlan() {
   const habits = await getConfig('habits');
-  return { plan: buildPlan(), habitChanges: habitsForV2(habits).changes };
+  return { plan: buildPlan(), habitChanges: migrateHabits(habits).changes };
 }
 
-export async function applyPlanV2() {
+export async function applyPlan() {
   const old = await getConfig('plan');
-  await setConfig('planArchive', { date: today(), plan: old });
-  const plan = buildPlan();
-  // Mantener la pretemporada si ya estaba configurada
-  const ps = settings().preseason;
-  if (ps.configured) addPreseasonBlocks(plan, ps);
-  await setConfig('plan', plan);
-  const { habits } = habitsForV2(await getConfig('habits'));
+  await pushPlanHistory(old);
+  await setConfig('planArchive', { date: today(), plan: old, version: await planVersion() });
+  await setConfig('plan', buildPlan());
+  const { habits } = migrateHabits(await getConfig('habits'));
   await setConfig('habits', habits);
-  updateSettings((s) => { s.reminders.groups.school.on = false; s.seenV2 = true; });
+  updateSettings((s) => {
+    s.reminders.groups.school.on = false; s.reminders.groups.work.on = false;
+    s.run.perWeek = 2; s.preseason.configured = false; s.seenV2 = true; s.seenV3 = true;
+  });
   await setConfig('meta', { ...(await getConfig('meta')), planVersion: PLAN_VERSION, appliedAt: Date.now() });
-  await logChange('Nueva rutina v2 aplicada', 'Trabajo L–V 8–16, running diario 06–07, BJJ L-M-V 17–18, calistenia M-J-S');
+  await logChange('Rutina v3 aplicada', 'Fútbol mar–vie 8–10, básquet lun-mié-vie 15:30–18, BJJ mié-jue-vie 10:30, running lunes y sábado');
 }
+export const previewPlanV2 = previewPlan;
+export const applyPlanV2 = applyPlan;
 
 export async function restoreArchivedPlan() {
   const a = await getConfig('planArchive');
   if (!a?.plan) return false;
+  await pushPlanHistory(await getConfig('plan'));
   await setConfig('plan', a.plan);
-  await setConfig('meta', { ...(await getConfig('meta')), planVersion: 1 });
+  await setConfig('meta', { ...(await getConfig('meta')), planVersion: a.version || 1 });
   await logChange('Volviste a la rutina anterior');
   return true;
 }
@@ -427,4 +449,28 @@ export async function recentFoods(limit = 10) {
     e.n++; e.last = Math.max(e.last, f.at); map.set(k, e);
   }
   return [...map.values()].sort((a, b) => b.n - a.n || b.last - a.last).slice(0, limit).map((e) => e.food);
+}
+
+// ---------------------------------------------------------------------------
+// v3: deporte planificado del día, agua según el entrenamiento
+// ---------------------------------------------------------------------------
+export const SPORT_KINDS = ['football', 'basketball', 'bjj', 'run', 'calisthenics', 'preseason'];
+export async function plannedSport(date) {
+  const { blocks } = await dayBlocks(date);
+  const list = blocks.filter((b) => SPORT_KINDS.includes(b.kind) && b.start && b.end && !b.optional);
+  const dur = (b) => toMinLocal(b.end) - toMinLocal(b.start);
+  const minutes = list.reduce((a, b) => a + dur(b), 0);
+  const team = list.filter((b) => ['football', 'basketball', 'bjj', 'preseason'].includes(b.kind));
+  const names = [...new Set(team.map((b) => ({ football: 'fútbol', basketball: 'básquet', bjj: 'BJJ', preseason: 'fútbol' })[b.kind]))];
+  const teamNames = names.length > 1 ? `${names.slice(0, -1).join(', ')} y ${names[names.length - 1]}` : names[0] || '';
+  return { list, minutes, teamMin: team.reduce((a, b) => a + dur(b), 0), teamNames };
+}
+const toMinLocal = (h) => { const [a, b] = h.split(':').map(Number); return a * 60 + b; };
+
+/** Meta de agua: base + 1 vaso por cada 45 min de deporte planificado (calor de verano). */
+export async function waterTarget(date) {
+  const base = settings().goals.water;
+  const { minutes } = await plannedSport(date);
+  const extra = Math.round(minutes / 45);
+  return { base, extra, total: base + extra, minutes };
 }

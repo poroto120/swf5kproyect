@@ -5,7 +5,7 @@ import { icon, bind, sheet, toast, topbarSm, confirmDialog } from '../ui.js';
 import { bus } from '../bus.js';
 import { CATEGORIES, KINDS } from '../seed.js';
 
-const LINKS = ['', 'work', 'run', 'bjj', 'calisthenics', 'preseason', 'mobility', 'study', 'review', 'exams', 'school', 'venture', 'prep', 'read', 'sleep'];
+const LINKS = ['', 'football', 'basketball', 'work', 'run', 'bjj', 'calisthenics', 'preseason', 'mobility', 'study', 'review', 'exams', 'school', 'venture', 'prep', 'read', 'sleep'];
 const freqText = (h) => h.freq === 'daily' ? 'Todos los días' : h.freq === 'times' ? `${h.times} ${h.times === 1 ? 'vez' : 'veces'} por semana` : WEEK_ORDER.filter((d) => h.days.includes(d)).map((d) => DAYS_L[d]).join(' · ');
 
 export async function render(el) {

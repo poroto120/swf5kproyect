@@ -2,9 +2,9 @@
 import * as db from './db.js';
 import { sheet, toast, icon, scaleHTML, bindScales, handleError, confirmDialog } from './ui.js';
 import { bus } from './bus.js';
-import { today, addDays, uid, esc, parseDec, parseClock, fmtClock, fmtPace, fmtDur, toMin, nowMin, fromMin, fmtLong } from './util.js';
+import { today, addDays, uid, esc, parseDec, parseClock, fmtClock, fmtPace, fmtDur, toMin, nowMin, fromMin, fmtLong, parseYmd } from './util.js';
 import { settings, updateDay, getDay, saveRecovery, recoveryOn, autoCompleteKind, runPlanStatus, getConfig } from './store.js';
-import { MEAL_SLOTS, MEAL_IDEAS } from './seed.js';
+import { MEAL_SLOTS, MEAL_IDEAS, SPORTS } from './seed.js';
 
 const done = (msg) => { toast(msg); bus.refresh(); };
 
@@ -14,12 +14,13 @@ const done = (msg) => { toast(msg); bus.refresh(); };
 export function openQuickLog() {
   const items = [
     ['food', 'food', 'Comida', '--c-food'], ['water', 'drop', 'Agua', '--c-personal'], ['sleep', 'moon', 'Sueño', '--c-personal'], ['wellness', 'bolt', 'Energía', '--c-venture'],
-    ['run', 'run', 'Running', '--c-sport'], ['bjj', 'bjj', 'BJJ', '--c-sport'], ['preseason', 'ball', 'Pretemp.', '--c-sport'], ['weight', 'scale', 'Peso', '--c-free'],
+    ['football', 'ball', 'Fútbol', '--c-venture'], ['basketball', 'hoop', 'Básquet', '--c-sport'], ['bjj', 'bjj', 'BJJ', '--c-acad'], ['run', 'run', 'Running', '--c-sport'],
   ];
   sheet({
     title: 'Registrar',
     body: `<div class="qgrid stagger-in">${items.map(([k, ic, l, c], i) => `<button class="qbtn" data-q="${k}" style="--cat:var(${c});--i:${i}"><span class="qi">${icon(ic)}</span>${l}</button>`).join('')}</div>
       <div class="list" style="margin-top:14px">
+        <button class="li" data-q="weight"><span class="ico">${icon('scale')}</span><span class="grow title">Peso</span>${icon('chev', 'chev')}</button>
         <button class="li" data-q="express"><span class="ico">${icon('bolt')}</span><span class="grow title">Rutina Express</span><span class="sub">calistenia rápida</span>${icon('chev', 'chev')}</button>
         <button class="li" data-q="task"><span class="ico">${icon('task')}</span><span class="grow title">Tarea</span>${icon('chev', 'chev')}</button>
         <button class="li" data-q="mobility"><span class="ico">${icon('habit')}</span><span class="grow title">Movilidad / estiramiento</span>${icon('chev', 'chev')}</button>
@@ -31,8 +32,55 @@ export function openQuickLog() {
       if (q === 'express') { close(); bus.go('#/play/X'); return; }
       close();
       const food = () => (settings().nutrition.show ? import('./views/nutrition.js').then((m) => m.openFoodPicker(today())) : openMealForm(today()));
-      setTimeout(() => ({ food, sleep: () => openSleepForm(), weight: () => openWeightForm(), run: () => openRunForm(), bjj: () => openBjjForm(), preseason: () => openPreseasonForm(), wellness: () => openWellnessForm(), task: () => openTaskForm(), mobility: () => openMobilityForm(), note: () => openNoteForm() }[q])(), 260);
+      setTimeout(() => ({ food, sleep: () => openSleepForm(), weight: () => openWeightForm(), run: () => openRunForm(), bjj: () => openBjjForm(), football: () => openSportForm('football'), basketball: () => openSportForm('basketball'), wellness: () => openWellnessForm(), task: () => openTaskForm(), mobility: () => openMobilityForm(), note: () => openNoteForm() }[q])(), 260);
     }),
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Fútbol y básquet: tipo de sesión, minutos, intensidad y estadísticas
+// ---------------------------------------------------------------------------
+export async function openSportForm(sport, { date = today(), existing = null } = {}) {
+  const sp = SPORTS[sport];
+  const w = existing || { attended: true, durationMin: sp.min, sessionType: sp.types[0] };
+  sheet({
+    title: existing ? `Editar ${sp.label.toLowerCase()}` : sp.label,
+    body: `<form>
+      <div class="seg" style="margin-bottom:14px"><button type="button" data-att="1" class="${w.attended !== false ? 'on' : ''}">Fui</button><button type="button" data-att="0" class="${w.attended === false ? 'on' : ''}">No fui</button></div>
+      <div class="chips" style="margin-bottom:14px">${sp.types.map((t) => `<button type="button" class="chip ${w.sessionType === t ? 'on' : ''}" data-type="${t}">${t}</button>`).join('')}</div>
+      <div class="fields2">
+        <label class="field"><span>Duración (min)</span><input name="dur" inputmode="numeric" value="${w.durationMin ?? sp.min}"></label>
+        <label class="field"><span>Fecha</span><input name="date" type="date" value="${w.date || date}" max="${today()}"></label>
+      </div>
+      <div class="field"><span>Intensidad percibida</span>${scaleHTML('rpe', w.rpe, { max: 10, low: 'Muy suave', high: 'Máxima' })}</div>
+      <div class="field"><span>Cómo jugaste</span>${scaleHTML('perf', w.performance, { low: 'Flojo', high: 'Excelente' })}</div>
+      <div class="field"><span>Fatiga al terminar</span>${scaleHTML('fatigue', w.fatigue, { low: 'Nada', high: 'Mucha' })}</div>
+      <div class="fields3">${sp.stats.map(([k, l]) => `<label class="field"><span>${l}</span><input name="st_${k}" inputmode="numeric" value="${w.stats?.[k] ?? ''}" placeholder="0"></label>`).join('')}</div>
+      <label class="field"><span>Observaciones</span><textarea name="note" placeholder="Qué trabajaron, molestias, sensaciones…">${esc(w.note || '')}</textarea></label>
+      <button class="btn primary block lg">Guardar</button>
+      ${existing ? '<button type="button" class="btn danger block" data-del style="margin-top:10px">Eliminar registro</button>' : ''}
+    </form>`,
+    onMount: (b, close) => {
+      const read = bindScales(b);
+      const f = b.querySelector('form');
+      let att = w.attended !== false, type = w.sessionType || sp.types[0];
+      b.querySelectorAll('[data-att]').forEach((x) => x.onclick = () => { att = x.dataset.att === '1'; b.querySelectorAll('[data-att]').forEach((y) => y.classList.toggle('on', y === x)); });
+      b.querySelectorAll('[data-type]').forEach((x) => x.onclick = () => { type = x.dataset.type; b.querySelectorAll('[data-type]').forEach((y) => y.classList.toggle('on', y === x)); });
+      f.onsubmit = async (e) => {
+        e.preventDefault();
+        const v = read(); const d = f.date.value || date;
+        const stats = {};
+        for (const [k] of sp.stats) { const n = parseInt(f['st_' + k].value, 10); if (n >= 0) stats[k] = n; }
+        try {
+          await db.put('workouts', { id: w.id || uid(), date: d, type: sport, sessionType: type, attended: att, durationMin: parseInt(f.dur.value, 10) || null, rpe: v.rpe ?? null, performance: v.perf ?? null, fatigue: v.fatigue ?? null, stats, note: f.note.value.trim(), source: 'manual', at: w.at || Date.now() });
+          if (att && !existing) await autoCompleteKind(d, sport);
+          close(); done(`${sp.label} guardado`);
+        } catch (err) { handleError(err); }
+      };
+      b.querySelector('[data-del]')?.addEventListener('click', async () => {
+        if (await confirmDialog('Eliminar registro', `¿Eliminar esta sesión de ${sp.label.toLowerCase()}?`, { ok: 'Eliminar', danger: true })) { await db.del('workouts', w.id); close(); done('Eliminado'); }
+      });
+    },
   });
 }
 
@@ -205,7 +253,7 @@ export async function openWellnessForm(date = today()) {
 // Running / caminata
 // ---------------------------------------------------------------------------
 export async function openRunForm({ date = today(), timeSec = null, planSession = null, existing = null } = {}) {
-  if (planSession == null) planSession = [2, 4, 6].includes(new Date().getDay());
+  if (planSession == null) planSession = !!(await getConfig('plan'))[parseYmd(date).getDay()]?.blocks.some((b) => b.kind === 'run' && b.plan5k);
   const st = await runPlanStatus();
   const w = existing || {};
   const canPlan = !st.finished || existing?.planWeek;
@@ -224,7 +272,7 @@ export async function openRunForm({ date = today(), timeSec = null, planSession 
       </div>
       <div class="field"><span>Sensaciones</span>${scaleHTML('feel', w.feel, { low: 'Muy duro', high: 'Muy fácil' })}</div>
       <label class="field"><span>Observaciones</span><textarea name="note" placeholder="Molestias, clima, cómo respiraste…">${esc(w.note || '')}</textarea></label>
-      ${canPlan ? `<label class="row card" style="margin-bottom:14px;padding:12px 14px"><span class="grow small">Cuenta como sesión del plan 5K <span class="faint">(semana ${st.week})</span></span><input type="checkbox" class="switch" name="plan" ${(existing ? existing.planWeek : planSession) ? 'checked' : ''}></label>` : ''}
+      ${canPlan ? `<label class="row card" style="margin-bottom:14px;padding:12px 14px"><span class="grow small">Cuenta como sesión del plan 5K <span class="faint">(semana ${st.week}${st.phase === 2 && !existing ? ` · ${esc(st.sessionLabel)}` : ''})</span></span><input type="checkbox" class="switch" name="plan" ${(existing ? existing.planWeek : planSession) ? 'checked' : ''}></label>` : ''}
       <button class="btn primary block lg">Guardar</button>
       ${existing ? `<button type="button" class="btn danger block" data-del style="margin-top:10px">Eliminar registro</button>` : ''}
     </form>`,

@@ -8,6 +8,17 @@ Costo total: **$0**. Sin servidores, sin cuentas, sin suscripciones.
 
 ---
 
+## Novedades v3 (verano, hasta la pasantía de enero)
+
+- **Rutina de verano**: fútbol martes a viernes 08–10, BJJ miércoles, jueves y viernes 10:30–11:30, básquet lunes, miércoles y viernes 15:30–18. Sin trabajo. Running lunes 07:00 y sábado 08:00, calistenia martes (A) y sábado (B), movilidad martes, jueves y domingo, domingo de descanso. Se aplica con aprobación desde **Novedades**; la rutina anterior queda guardada para volver cuando empiece la pasantía.
+- **Fútbol y básquet** con registro propio (`openSportForm` en `js/quicklog.js`): tipo de sesión, duración, esfuerzo 1–10, rendimiento, fatiga y estadísticas (goles, asistencias, puntos, rebotes). Suman a la carga semanal.
+- **Running, fase 2 · 5K más rápido** (semanas 13–18 de `RUN_PLAN`): 2 sesiones por semana, la primera de calidad (lunes, con piernas frescas) y la segunda rodaje suave (sábado), con tests de 5K en las semanas 16 y 18. El reproductor guiado agrega tramos "rápido" con avisos de voz. Se muestra el mejor 5K y un objetivo.
+- **¿Corro hoy?** (`runAdvice` en `js/load.js`): según el plan del día, las horas de fútbol/básquet/BJJ, el readiness y la carga aguda/crónica, propone la sesión del plan, trote suave, caminata o descanso.
+- **Mi semana** (`#/semana`): agenda tipo Gantt de 06 a 24 h, horas de deporte por semana, sueño planificado y días más exigentes.
+- **Agua y combustible**: el objetivo de vasos sube 1 cada 45 min de deporte planificado; en días de 2 o más sesiones, una guía de qué comer y cuándo.
+- **Mapa de constancia** de 12 semanas (Progreso → Semana) y cuenta regresiva a la pasantía (desde 3 semanas antes).
+- **Historial de planes** (`planHistory`): los días anteriores a un cambio de rutina se siguen leyendo con el plan que regía entonces, así el cumplimiento histórico no se rompe.
+
 ## Novedades v2
 
 - **Rutina nueva**: trabajo L–V 8–16, running todos los días 06–07 (martes, jueves y sábado sesión del plan 5K; el resto trote suave), BJJ lunes, miércoles y viernes 17–18, calistenia martes (A), jueves (B) y sábado (C). Se aplica solo con aprobación desde la pantalla **Novedades**, y se puede volver a la anterior desde Plan semanal.
